@@ -10,7 +10,6 @@ import {
   maxMutationSize
 } from '@evolu/common/local-first'
 import { evoluSchema, type LocalEvolu, type Row } from './evoluSchema'
-import type { StoredTable } from './inMemoryDatabase'
 
 const createQuery = createQueryBuilder(evoluSchema)
 
@@ -74,7 +73,11 @@ export const refuseClockSetBack = async (evolu: LocalEvolu) => {
   }
 }
 
-export type Change = { table: StoredTable; key: string; values: Row }
+export type Change = {
+  table: keyof typeof evoluSchema
+  key: string
+  values: Row
+}
 
 export const storeTogether = async (evolu: LocalEvolu, changes: Change[]) => {
   const mutations = changes.map(({ table, key, values }) => ({

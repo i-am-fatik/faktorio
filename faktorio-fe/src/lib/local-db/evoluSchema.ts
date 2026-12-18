@@ -44,7 +44,7 @@ const columnsOf = <Table extends SQLiteTable>(table: Table) => ({
   ) as StoredColumns<Table>)
 })
 
-export const evoluSchema = {
+export const invoicingTables = {
   contact: { id: id('Contact'), ...columnsOf(contactTb) },
   user_bank_account: {
     id: id('UserBankAccount'),
@@ -70,6 +70,12 @@ export const evoluSchema = {
     id: id('InvoiceTemplate'),
     ...columnsOf(invoiceTemplatesTb)
   }
+}
+
+export const evoluSchema = {
+  ...invoicingTables,
+  sync_server: { id: id('SyncServer'), address: text },
+  main_sync_server: { id: id('MainSyncServer'), address: text }
 }
 
 export type LocalEvolu = AppOwnerEvolu<typeof evoluSchema>

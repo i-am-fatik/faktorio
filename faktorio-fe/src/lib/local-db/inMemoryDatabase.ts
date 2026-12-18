@@ -1,9 +1,9 @@
 import type { UserSelectType } from 'faktorio-db/schema'
 import { isNil, omit } from 'lodash-es'
 import type { Database, SqlValue } from 'sql.js'
-import { evoluSchema, type Row } from './evoluSchema'
+import { invoicingTables, type Row } from './evoluSchema'
 
-export type StoredTable = keyof typeof evoluSchema
+export type StoredTable = keyof typeof invoicingTables
 
 const keyColumns: Record<StoredTable, string> = {
   contact: 'id',

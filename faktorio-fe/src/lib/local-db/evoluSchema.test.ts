@@ -4,7 +4,7 @@ import { getTableColumns, getTableName, is } from 'drizzle-orm'
 import { SQLiteTable } from 'drizzle-orm/sqlite-core'
 import * as drizzleSchema from 'faktorio-db/schema'
 import { mapValues, omit } from 'lodash-es'
-import { evoluSchema } from './evoluSchema'
+import { evoluSchema, invoicingTables } from './evoluSchema'
 import { openTestEvolu } from './openTestEvolu'
 
 const cloudOnlyTables = [
@@ -214,7 +214,9 @@ const releasedColumns = {
     data: 'text',
     created_at: 'text',
     updated_at: 'text'
-  }
+  },
+  sync_server: { address: 'text' },
+  main_sync_server: { address: 'text' }
 }
 
 const releasedItemColumns = {
@@ -237,7 +239,9 @@ const typesOf = (table: SQLiteTable) =>
   )
 
 const storedColumns = mapValues(evoluSchema, (table) =>
-  mapValues(omit(table, 'id'), (type) => (type.is('') ? 'text' : 'number'))
+  mapValues(omit(table, 'id'), (type) =>
+    type === invoicingTables.contact.name ? 'text' : 'number'
+  )
 )
 
 it('keeps every released column with its type', () => {
@@ -268,7 +272,7 @@ it('stores every table that is not cloud-only', () => {
     .filter((value) => is(value, SQLiteTable))
     .map((table) => getTableName(table))
   expect(tables.sort()).toEqual(
-    [...Object.keys(evoluSchema), 'invoice_item', ...cloudOnlyTables].sort()
+    [...Object.keys(invoicingTables), 'invoice_item', ...cloudOnlyTables].sort()
   )
 })
 

@@ -238,7 +238,7 @@ const open = async (name: string, localUser: schema.UserSelectType) => {
     database,
     db: drizzle(database, { schema }),
     user,
-    sync: openSync(evolu, deps),
+    sync: await openSync(evolu, deps),
     recoveryPhrase: openRecoveryPhrase(evolu.appOwner),
     subscribeToDeletion
   }

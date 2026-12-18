@@ -4,6 +4,9 @@ import {
   createOwnerWebSocketTransport,
   createStore,
   hexToBytes,
+  isNonEmptyArray,
+  mapArray,
+  type NonEmptyReadonlyArray,
   type OwnerId,
   RelayUrl,
   RelayUrlFromString,
@@ -11,125 +14,231 @@ import {
   timestampToTimestampBytes
 } from '@evolu/common'
 import {
+  type OwnerSyncStatus,
+  relaySyncStateToStatus,
   type SyncStateDep,
-  syncStateToOwnerSyncStatus,
   syncStateToRelaySyncStates,
   TimestampBytes
 } from '@evolu/common/local-first'
+import { isEqual } from 'lodash-es'
 import type { LocalEvolu } from './evoluSchema'
 import {
   findNewestWrite,
   hasPostponedChanges,
   numbersFirstWrittenAfter
 } from './storedChanges'
+import {
+  hasListedServers,
+  loadServers,
+  removeStoredServer,
+  storeMainServer,
+  storeServer,
+  subscribeToServers
+} from './syncServers'
 
 export const defaultRelay = 'wss://evolu.agora.gripe'
 
-export const connectToRelay = (evolu: LocalEvolu, url: RelayUrl) =>
+export const connectToRelays = (
+  evolu: LocalEvolu,
+  urls: NonEmptyReadonlyArray<RelayUrl>
+) =>
   evolu.useOwner(evolu.appOwner, {
-    transports: [
+    transports: mapArray(urls, (url) =>
       createOwnerWebSocketTransport({ url, ownerId: evolu.appOwner.id })
-    ]
+    )
   })
 
+const findRelay = (
+  { name, appOwner }: LocalEvolu,
+  { syncState }: SyncStateDep,
+  url: RelayUrl
+) =>
+  syncStateToRelaySyncStates(syncState.get(), name, appOwner.id).find(
+    ({ transport }) => transport.label === url
+  )
+
 export const finishSync = (
-  { name, appOwner, requestSync }: LocalEvolu,
-  { syncState, time }: SyncStateDep & TimeDep,
+  evolu: LocalEvolu,
+  deps: SyncStateDep & TimeDep,
+  url: RelayUrl,
   timeout: number
 ) =>
   new Promise<boolean>((resolve) => {
-    const requestedAt = time.now()
+    const requestedAt = deps.time.now()
     const finish = (isSynced: boolean) => {
       stopWatching()
       clearTimeout(timer)
       resolve(isSynced)
     }
     const finishWhenAnswered = () => {
-      const relays = syncStateToRelaySyncStates(
-        syncState.get(),
-        name,
-        appOwner.id
-      )
-      if (
-        relays.some(
-          ({ transport }) => transport.connection.type === 'Disconnected'
-        )
-      ) {
+      const relay = findRelay(evolu, deps, url)
+      if (relay?.transport.connection.type === 'Disconnected') {
         finish(false)
         return
       }
-      const isAnswered = ({ route }: (typeof relays)[number]) =>
-        route.type !== 'Pending' && route.lastSentAt >= requestedAt
-      if (relays.length > 0 && relays.every(isAnswered)) {
-        finish(relays.every(({ route }) => route.type === 'Complete'))
+      if (
+        relay &&
+        relay.route.type !== 'Pending' &&
+        relay.route.lastSentAt >= requestedAt
+      ) {
+        finish(relay.route.type === 'Complete')
       }
     }
     const timer = setTimeout(() => finish(false), timeout)
-    const stopWatching = syncState.subscribe(finishWhenAnswered)
-    requestSync(appOwner.id)
+    const stopWatching = deps.syncState.subscribe(finishWhenAnswered)
+    evolu.requestSync(evolu.appOwner.id)
     finishWhenAnswered()
   })
 
 const relayKey = (ownerId: OwnerId) => `faktorio_relay_${ownerId}`
 const lastSyncedWriteKey = (ownerId: OwnerId) =>
   `faktorio_last_synced_write_${ownerId}`
+const syncTimesKey = (ownerId: OwnerId) => `faktorio_sync_times_${ownerId}`
+
+type DeviceStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 const beforeAllWrites = '00'.repeat(16)
-export const rememberSharing = (ownerId: OwnerId) =>
-  localStorage.setItem(lastSyncedWriteKey(ownerId), beforeAllWrites)
+export const rememberSharing = (
+  ownerId: OwnerId,
+  storage: DeviceStorage = localStorage
+) => storage.setItem(lastSyncedWriteKey(ownerId), beforeAllWrites)
 
 export const forgetSync = (ownerId: OwnerId) => {
   localStorage.removeItem(relayKey(ownerId))
   localStorage.removeItem(lastSyncedWriteKey(ownerId))
+  localStorage.removeItem(syncTimesKey(ownerId))
 }
 
-export const rememberRelay = (ownerId: OwnerId, address: string) => {
+const parseRelay = (address: string) => {
   const url = RelayUrlFromString.fromUnknown(address)
   if (!url.ok) {
     throw new Error(
       'Adresa synchronizačního serveru není platná, má začínat wss://.'
     )
   }
-  localStorage.setItem(relayKey(ownerId), url.value)
+  return url.value
 }
+
+export const rememberRelay = (
+  ownerId: OwnerId,
+  address: string,
+  storage: DeviceStorage = localStorage
+) => storage.setItem(relayKey(ownerId), parseRelay(address))
 
 const handOverTimeout = 10_000
 
-export const openSync = (evolu: LocalEvolu, deps: SyncStateDep & TimeDep) => {
-  const { syncState } = deps
+const notConnected: OwnerSyncStatus = { type: 'NoRelays' }
+
+export const openSync = async (
+  evolu: LocalEvolu,
+  deps: SyncStateDep & TimeDep,
+  storage: DeviceStorage = localStorage
+) => {
   const ownerId = evolu.appOwner.id
   const key = relayKey(ownerId)
-  const readRelay = () => RelayUrl.orNull(localStorage.getItem(key) ?? '')
+  const readRelay = () => RelayUrl.orNull(storage.getItem(key) ?? '')
   const relay = createStore(readRelay())
+  const storedServers = createStore(await loadServers(evolu), isEqual)
+  const listServers = () => {
+    const [stored, entered] = [storedServers.get(), relay.get()]
+    return stored.length > 0 || !entered ? stored : [entered]
+  }
 
+  const statusOf = (url: RelayUrl) => {
+    const state = findRelay(evolu, deps, url)
+    return state ? relaySyncStateToStatus(state) : notConnected
+  }
+  const readSyncTimes = (): Record<string, number | undefined> =>
+    JSON.parse(storage.getItem(syncTimesKey(ownerId)) ?? '{}')
+  const describeServers = () => {
+    const syncTimes = readSyncTimes()
+    return listServers().map((url) => ({
+      url,
+      status: statusOf(url),
+      syncedAt: findRelay(evolu, deps, url)?.route.completeAt ?? syncTimes[url]
+    }))
+  }
+  const servers = createStore(describeServers(), isEqual)
   const status = {
-    get: () => syncStateToOwnerSyncStatus(syncState.get(), evolu.name, ownerId),
-    subscribe: syncState.subscribe
+    get: () => servers.get()[0]?.status ?? notConnected,
+    subscribe: servers.subscribe
   }
 
   const turnOn = (address: string) => {
-    rememberRelay(ownerId, address)
+    rememberRelay(ownerId, address, storage)
     relay.set(readRelay())
   }
   const turnOff = () => {
-    localStorage.removeItem(key)
+    storage.removeItem(key)
     relay.set(null)
   }
 
+  const storeFirstServer = async () => {
+    const [first = relay.get()] = await loadServers(evolu)
+    if (first && !(await hasListedServers(evolu))) {
+      await storeServer(evolu, first)
+    }
+  }
+  const addServer = async (address: string) => {
+    const url = parseRelay(address)
+    if (listServers().includes(url)) {
+      throw new Error('Tento server už v seznamu je.')
+    }
+    await storeFirstServer()
+    await storeServer(evolu, url)
+  }
+  const isSyncedWithAll = () =>
+    servers.get().every(({ status }) => status.type === 'Synced')
+  const chooseMainServer = async (
+    url: RelayUrl,
+    isRiskAccepted = () => false
+  ) => {
+    if (!isSyncedWithAll() && !isRiskAccepted()) {
+      throw new Error(
+        'Hlavní server změníte, až bude zařízení synchronizované se všemi servery v seznamu.'
+      )
+    }
+    await storeMainServer(evolu, url)
+  }
+  const refuseRemoval = (
+    url: RelayUrl,
+    [main, ...others]: readonly RelayUrl[]
+  ) => {
+    if (others.length === 0) {
+      throw new Error(
+        'Poslední server odebrat nejde. Synchronizaci můžete vypnout.'
+      )
+    }
+    if (url === main) {
+      throw new Error('Nejdřív zvolte jiný hlavní server.')
+    }
+  }
+  const removeServer = async (url: RelayUrl, isConfirmed = () => true) => {
+    refuseRemoval(url, listServers())
+    if (!isSyncedWithAll()) {
+      throw new Error(
+        'Server odeberete, až bude zařízení synchronizované se všemi servery v seznamu.'
+      )
+    }
+    if (isConfirmed()) {
+      refuseRemoval(url, await loadServers(evolu))
+      await removeStoredServer(evolu, url)
+    }
+  }
+
   const isSynced = () => status.get().type === 'Synced'
-  const readLastSyncedWrite = () =>
-    localStorage.getItem(lastSyncedWriteKey(ownerId))
+  const readLastSyncedWrite = () => storage.getItem(lastSyncedWriteKey(ownerId))
   const isShared = () => relay.get() !== null || readLastSyncedWrite() !== null
   const rememberLastSyncedWrite = async () => {
     if (!isSynced()) {
       return
     }
     if (readLastSyncedWrite() === null) {
-      rememberSharing(ownerId)
+      rememberSharing(ownerId, storage)
     }
     const newest = await findNewestWrite(evolu)
     if (newest && isSynced()) {
-      localStorage.setItem(
+      storage.setItem(
         lastSyncedWriteKey(ownerId),
         bytesToHex(timestampToTimestampBytes(newest))
       )
@@ -148,44 +257,79 @@ export const openSync = (evolu: LocalEvolu, deps: SyncStateDep & TimeDep) => {
     )
   }
 
-  const bringUpToDate = async () =>
-    !isShared() ||
-    (relay.get() !== null &&
-      (await finishSync(evolu, deps, handOverTimeout)) &&
-      !(await hasPostponedChanges(evolu)))
+  const isStillMain = async (main: RelayUrl) =>
+    ((await loadServers(evolu))[0] ?? main) === main
+  const bringUpToDate = async () => {
+    const [main] = listServers()
+    return (
+      !isShared() ||
+      (relay.get() !== null &&
+        (await finishSync(evolu, deps, main, handOverTimeout)) &&
+        (await isStillMain(main)) &&
+        !(await hasPostponedChanges(evolu)))
+    )
+  }
 
   const start = () => {
     let disconnect = constVoid
     const reconnect = () => {
-      disconnect()
-      const url = relay.get()
-      disconnect = url ? connectToRelay(evolu, url) : constVoid
+      const disconnectEarlier = disconnect
+      const urls = listServers()
+      disconnect =
+        relay.get() && isNonEmptyArray(urls)
+          ? connectToRelays(evolu, urls)
+          : constVoid
+      disconnectEarlier()
+      servers.set(describeServers())
     }
     const followOtherTabs = (event: StorageEvent) => {
       if (event.key === key) {
         relay.set(readRelay())
       }
     }
+    const followSync = async () => {
+      const described = describeServers()
+      servers.set(described)
+      storage.setItem(
+        syncTimesKey(ownerId),
+        JSON.stringify(
+          Object.fromEntries(
+            described.map(({ url, syncedAt }) => [url, syncedAt])
+          )
+        )
+      )
+      await rememberLastSyncedWrite()
+      if (isSynced()) {
+        await storeFirstServer()
+      }
+    }
     reconnect()
-    const ignoreRelay = relay.subscribe(reconnect)
-    const ignoreStatus = status.subscribe(() => {
-      rememberLastSyncedWrite().catch(console.error)
-    })
+    const stopFollowing = [
+      relay.subscribe(reconnect),
+      storedServers.subscribe(reconnect),
+      subscribeToServers(evolu, storedServers.set),
+      deps.syncState.subscribe(() => {
+        followSync().catch(console.error)
+      })
+    ]
     window.addEventListener('storage', followOtherTabs)
     return () => {
       window.removeEventListener('storage', followOtherTabs)
-      ignoreRelay()
-      ignoreStatus()
+      stopFollowing.forEach((stop) => stop())
       disconnect()
     }
   }
 
   return {
     relay,
+    servers,
     status,
     findProvisionalNumbers,
     turnOn,
     turnOff,
+    addServer,
+    chooseMainServer,
+    removeServer,
     bringUpToDate,
     start
   }

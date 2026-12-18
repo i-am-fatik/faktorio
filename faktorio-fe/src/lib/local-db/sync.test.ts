@@ -7,7 +7,7 @@ import {
   type TimeDep
 } from '@evolu/common'
 import { createServer } from 'node:net'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createTestContact,
   fillInvoicingDetails,
@@ -17,7 +17,14 @@ import {
 import { createTestOwner, openTestDevice } from './openTestEvolu'
 import { findFreePort, openTestRelay } from './openTestRelay'
 import { storeTogether } from './storedChanges'
-import { connectToRelay, finishSync, openSync, rememberRelay } from './sync'
+import { connectToRelays, finishSync, openSync, rememberRelay } from './sync'
+import {
+  hasListedServers,
+  loadServers,
+  removeStoredServer,
+  storeMainServer,
+  storeServer
+} from './syncServers'
 
 const timeout = 5000
 const slowlyReceiving: CreateWebSocketDep = {
@@ -53,12 +60,13 @@ afterEach(() => relay.stop())
 
 const openConnected = async (...device: Parameters<typeof openTestDevice>) => {
   const { evolu, deps } = await openTestDevice(...device)
-  connectToRelay(evolu, relay.url)
+  connectToRelays(evolu, [relay.url])
   rememberRelay(evolu.appOwner.id, relay.url)
+  const { bringUpToDate } = await openSync(evolu, deps)
   return {
     evolu,
-    finishSync: () => finishSync(evolu, deps, timeout),
-    bringUpToDate: openSync(evolu, deps).bringUpToDate
+    finishSync: () => finishSync(evolu, deps, relay.url, timeout),
+    bringUpToDate
   }
 }
 
@@ -71,9 +79,20 @@ const saveContact = async (
   await database.saveChanges()
 }
 
+const saveInvoice = async (
+  { evolu }: Pick<Awaited<ReturnType<typeof openTestDevice>>, 'evolu'>,
+  number: string
+) => {
+  const database = await openTestDatabase(evolu)
+  await fillInvoicingDetails(database)
+  const contactId = await createTestContact(database, 'Alfa', 'Brno')
+  await database.caller.invoices.create(testInvoice(contactId, number))
+  await database.saveChanges()
+}
+
 const contactNames = async ({
   evolu
-}: Awaited<ReturnType<typeof openConnected>>) => {
+}: Pick<Awaited<ReturnType<typeof openTestDevice>>, 'evolu'>) => {
   const { caller } = await openTestDatabase(evolu)
   return (await caller.contacts.all()).map(({ name }) => name).sort()
 }
@@ -99,7 +118,7 @@ it('shows an older change that arrives after a newer one', async () => {
   const { caller, subscribe } = await openTestDatabase(notebook.evolu)
   const unsubscribe = subscribe(() => undefined)
 
-  connectToRelay(phone.evolu, relay.url)
+  connectToRelays(phone.evolu, [relay.url])
   await vi.waitFor(async () => {
     const names = (await caller.contacts.all()).map(({ name }) => name)
     expect(names.sort()).toEqual(['Alfa', 'Beta'])
@@ -130,8 +149,9 @@ it('stops waiting for a relay that does not answer', async () => {
   const port = await findFreePort()
   const silent = createServer().listen(port)
   const { evolu, deps } = await openTestDevice()
-  connectToRelay(evolu, RelayUrl.orThrow(`ws://localhost:${port}/`))
-  expect(await finishSync(evolu, deps, 200)).toBe(false)
+  const url = RelayUrl.orThrow(`ws://localhost:${port}/`)
+  connectToRelays(evolu, [url])
+  expect(await finishSync(evolu, deps, url, 200)).toBe(false)
   silent.close()
 })
 
@@ -183,7 +203,7 @@ it('gives the relay nothing it can read', async () => {
 
 it('asks for a sync after it is turned off only when it has synced before', async () => {
   const { evolu, deps } = await openTestDevice()
-  const sync = openSync(evolu, deps)
+  const sync = await openSync(evolu, deps)
   const stop = sync.start()
   expect(await sync.bringUpToDate()).toBe(true)
 
@@ -197,4 +217,278 @@ it('asks for a sync after it is turned off only when it has synced before', asyn
   sync.turnOff()
   expect(await sync.bringUpToDate()).toBe(false)
   stop()
+})
+
+const openSyncing = async (
+  owner = createTestOwner(),
+  entered?: RelayUrl,
+  unreachable: RelayUrl[] = []
+) => {
+  const { evolu, deps } = await openTestDevice(owner, {
+    createWebSocket: (url, options) =>
+      createWebSocket(
+        unreachable.some((server) => url.startsWith(server))
+          ? 'ws://localhost:9/'
+          : url,
+        options
+      )
+  })
+  const kept = new Map<string, string>()
+  const sync = await openSync(evolu, deps, {
+    getItem: (key) => kept.get(key) ?? null,
+    setItem: (key, value) => kept.set(key, value),
+    removeItem: (key) => kept.delete(key)
+  })
+  if (entered) {
+    sync.turnOn(entered)
+  }
+  const stop = sync.start()
+  return {
+    evolu,
+    sync,
+    stop,
+    waitFor: (status: 'Synced' | 'Disconnected') =>
+      vi.waitFor(() => expect(sync.status.get().type).toBe(status), timeout)
+  }
+}
+
+const serversOf = ({ sync }: Awaited<ReturnType<typeof openSyncing>>) =>
+  sync.servers.get().map(({ url }) => url)
+
+describe('with another server', () => {
+  let other: typeof relay
+  beforeEach(async () => {
+    other = await openTestRelay(await findFreePort())
+  })
+  afterEach(() => other.stop())
+
+  const openWithBoth = async (owner = createTestOwner()) => {
+    const device = await openSyncing(owner, relay.url)
+    await vi.waitFor(
+      async () => expect(await loadServers(device.evolu)).toEqual([relay.url]),
+      timeout
+    )
+    await device.sync.addServer(other.url)
+    await vi.waitFor(() => {
+      expect(serversOf(device)).toEqual([relay.url, other.url])
+      for (const { status } of device.sync.servers.get()) {
+        expect(status.type).toBe('Synced')
+      }
+    }, timeout)
+    return device
+  }
+
+  it('lists the server used before as the main one', async () => {
+    const notebook = await openWithBoth()
+    expect(await notebook.sync.bringUpToDate()).toBe(true)
+    notebook.stop()
+  })
+
+  it('gives a server added later every record', async () => {
+    const owner = createTestOwner()
+    await saveContact(await openConnected(owner), 'Alfa')
+    const notebook = await openWithBoth(owner)
+    await relay.stop()
+
+    const phone = await openTestDevice(owner)
+    connectToRelays(phone.evolu, [other.url])
+    expect(await finishSync(phone.evolu, phone.deps, other.url, timeout)).toBe(
+      true
+    )
+    expect(await contactNames(phone)).toEqual(['Alfa'])
+    expect(await loadServers(phone.evolu)).toEqual([relay.url, other.url])
+    notebook.stop()
+  })
+
+  it('counts as synced while only the other server is down', async () => {
+    const notebook = await openWithBoth()
+    await other.stop()
+    await vi.waitFor(
+      () =>
+        expect(notebook.sync.servers.get()[1].status.type).toBe('Disconnected'),
+      timeout
+    )
+    await saveInvoice(notebook, '2026-001')
+    await notebook.waitFor('Synced')
+    expect(await notebook.sync.findProvisionalNumbers()).toEqual([])
+    expect(await notebook.sync.bringUpToDate()).toBe(true)
+    notebook.stop()
+  })
+
+  it('does not count as synced while the main server is down', async () => {
+    const owner = createTestOwner()
+    const notebook = await openWithBoth(owner)
+    await relay.stop()
+    await notebook.waitFor('Disconnected')
+    await saveInvoice(notebook, '2026-001')
+    expect(await notebook.sync.findProvisionalNumbers()).toMatchObject([
+      { number: '2026-001' }
+    ])
+    expect(await notebook.sync.bringUpToDate()).toBe(false)
+
+    const phone = await openTestDevice(owner)
+    connectToRelays(phone.evolu, [other.url])
+    await vi.waitFor(async () => {
+      const { caller } = await openTestDatabase(phone.evolu)
+      expect(await caller.invoices.listInvoices({})).toMatchObject([
+        { number: '2026-001' }
+      ])
+    }, timeout)
+    notebook.stop()
+  })
+
+  it('asks on a device that reaches another server only', async () => {
+    const owner = createTestOwner()
+    const notebook = await openWithBoth(owner)
+    expect(await notebook.sync.bringUpToDate()).toBe(true)
+
+    const phone = await openSyncing(owner, other.url, [relay.url])
+    await vi.waitFor(
+      () => expect(serversOf(phone)).toEqual([relay.url, other.url]),
+      timeout
+    )
+    await phone.waitFor('Disconnected')
+    await saveInvoice(phone, '2026-001')
+    expect(await phone.sync.findProvisionalNumbers()).toMatchObject([
+      { number: '2026-001' }
+    ])
+    expect(await phone.sync.bringUpToDate()).toBe(false)
+    notebook.stop()
+    phone.stop()
+  })
+
+  it('asks when the sync before a hand-over brings a main server that is down', async () => {
+    const owner = createTestOwner()
+    ;(await openWithBoth(owner)).stop()
+    await relay.stop()
+    const phone = await openSyncing(owner, other.url)
+    expect(await phone.sync.bringUpToDate()).toBe(false)
+    expect(serversOf(phone)).toEqual([relay.url, other.url])
+    phone.stop()
+  })
+
+  it.each([0, 1])(
+    'removes a server only while every server is synced, server %i down',
+    async (down) => {
+      const notebook = await openWithBoth()
+      await [relay, other][down].stop()
+      await vi.waitFor(
+        () =>
+          expect(notebook.sync.servers.get()[down].status.type).toBe(
+            'Disconnected'
+          ),
+        timeout
+      )
+      const isConfirmed = vi.fn(() => true)
+      await expect(
+        notebook.sync.removeServer(other.url, isConfirmed)
+      ).rejects.toThrow('synchronizované se všemi servery')
+      expect(isConfirmed).not.toHaveBeenCalled()
+      expect(await loadServers(notebook.evolu)).toEqual([relay.url, other.url])
+      notebook.stop()
+    }
+  )
+
+  it('checks a removal again after the question', async () => {
+    const notebook = await openWithBoth()
+    await expect(
+      notebook.sync.removeServer(other.url, () => {
+        void storeMainServer(notebook.evolu, other.url)
+        return true
+      })
+    ).rejects.toThrow('Nejdřív zvolte jiný hlavní server')
+    expect(await loadServers(notebook.evolu)).toEqual([other.url, relay.url])
+    notebook.stop()
+  })
+
+  it('changes the main server while a server is down only when the risk is accepted', async () => {
+    const notebook = await openWithBoth()
+    await relay.stop()
+    await notebook.waitFor('Disconnected')
+    await expect(notebook.sync.chooseMainServer(other.url)).rejects.toThrow(
+      'Hlavní server změníte'
+    )
+    await notebook.sync.chooseMainServer(other.url, () => true)
+    await vi.waitFor(
+      () => expect(serversOf(notebook)).toEqual([other.url, relay.url]),
+      timeout
+    )
+    await notebook.waitFor('Synced')
+    notebook.stop()
+  })
+
+  it('puts the server left by removals on two devices back on the list', async () => {
+    const notebook = await openWithBoth()
+    await removeStoredServer(notebook.evolu, other.url)
+    await removeStoredServer(notebook.evolu, relay.url)
+    await vi.waitFor(
+      async () => expect(await hasListedServers(notebook.evolu)).toBe(true),
+      timeout
+    )
+    await notebook.sync.addServer(other.url)
+    await vi.waitFor(
+      () => expect(serversOf(notebook)).toEqual([relay.url, other.url]),
+      timeout
+    )
+    notebook.stop()
+  })
+
+  it('settles two different choices of the main server', async () => {
+    const owner = createTestOwner()
+    const notebook = await openWithBoth(owner)
+    const phone = await openTestDevice(owner)
+    await storeServer(phone.evolu, relay.url)
+    await storeServer(phone.evolu, other.url)
+    await storeMainServer(phone.evolu, relay.url)
+    await notebook.sync.chooseMainServer(other.url)
+    await vi.waitFor(
+      () => expect(serversOf(notebook)).toEqual([other.url, relay.url]),
+      timeout
+    )
+
+    connectToRelays(phone.evolu, [relay.url])
+    expect(await finishSync(phone.evolu, phone.deps, relay.url, timeout)).toBe(
+      true
+    )
+    expect(await loadServers(phone.evolu)).toEqual([other.url, relay.url])
+    expect(serversOf(notebook)).toEqual([other.url, relay.url])
+    notebook.stop()
+  })
+
+  it('stops using a removed server on every device', async () => {
+    const owner = createTestOwner()
+    const notebook = await openWithBoth(owner)
+    const phone = await openSyncing(owner, relay.url)
+    await phone.waitFor('Synced')
+    await notebook.sync.removeServer(other.url)
+    await vi.waitFor(
+      () => expect(serversOf(phone)).toEqual([relay.url]),
+      timeout
+    )
+    expect(serversOf(notebook)).toEqual([relay.url])
+    notebook.stop()
+    phone.stop()
+  })
+
+  it('keeps the main server and the last one', async () => {
+    const notebook = await openWithBoth()
+    await expect(notebook.sync.removeServer(relay.url)).rejects.toThrow(
+      'Nejdřív zvolte jiný hlavní server'
+    )
+    await notebook.sync.chooseMainServer(other.url)
+    await vi.waitFor(() => {
+      expect(serversOf(notebook)[0]).toBe(other.url)
+      expect(notebook.sync.status.get().type).toBe('Synced')
+      expect(notebook.sync.servers.get()[1].status.type).toBe('Synced')
+    }, timeout)
+    await notebook.sync.removeServer(relay.url)
+    await vi.waitFor(() => expect(serversOf(notebook)).toEqual([other.url]))
+    await expect(notebook.sync.removeServer(other.url)).rejects.toThrow(
+      'Poslední server odebrat nejde'
+    )
+    await expect(notebook.sync.addServer(other.url)).rejects.toThrow(
+      'už v seznamu je'
+    )
+    notebook.stop()
+  })
 })

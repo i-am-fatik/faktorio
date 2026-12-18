@@ -4,6 +4,7 @@ import {
   type Page,
   test
 } from '@playwright/test'
+import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { connect, createServer, type Socket } from 'node:net'
 import type { PreviewServer } from 'vite'
@@ -46,7 +47,7 @@ const openDevice = async (browser: Browser) => {
         JSON.stringify([{ ...localStorage }, { ...sessionStorage }])
       )
     ].join('\n')
-  return { page, readWritten }
+  return { page, written, readWritten }
 }
 
 const phraseReminder = 'Uložte si obnovovací frázi'
@@ -122,6 +123,16 @@ const openSharedDatabase = async (page: Page, phrase: string) => {
   await expect(page.getByText('Aktivní databáze:')).toBeVisible()
 }
 
+const serverRow = (page: Page, address: string) =>
+  page.getByRole('listitem').filter({ hasText: address })
+
+const addServer = async (page: Page, address: string) => {
+  await page.goto(`${origin}/local-dbs`)
+  await page.getByLabel('Adresa dalšího serveru').fill(address)
+  await button(page, 'Přidat server').click()
+  await expect(serverRow(page, address)).toContainText('Stav: synchronizováno')
+}
+
 test.beforeAll(async () => {
   server = await serveFrontend()
 })
@@ -182,7 +193,7 @@ test('offers the relay of the application in both forms', async ({
 
   await shareDatabase(page)
   await page.reload()
-  await expect(addresses.first()).toHaveValue(relay.url)
+  await expect(serverRow(page, relay.url)).toContainText('Hlavní')
   await page.context().close()
 })
 
@@ -270,45 +281,66 @@ test('marks a number as provisional until the device syncs', async ({
   })
 })
 
-const openGateToRelay = async () => {
+const heldDevice = { name: 'device', value: 'held' }
+
+const openGate = async (target: string = relay.url, admittedPath = '') => {
   const port = await findFreePort()
-  const relayPort = Number(new URL(relay.url).port)
-  const paths: [fromRelay: Socket, toDevice: Socket][] = []
+  const requests: string[] = []
+  const sockets: Socket[] = []
+  const heldPaths: [fromRelay: Socket, toDevice: Socket][] = []
   let isHeld = false
+  const watch = (socket: Socket) => {
+    sockets.push(socket)
+    socket.on('error', () => socket.destroy())
+  }
   const gate = createServer((device) => {
-    const fromRelay = connect(relayPort, 'localhost')
-    for (const socket of [device, fromRelay]) {
-      socket.on('error', () => socket.destroy())
-    }
-    device.pipe(fromRelay)
-    if (!isHeld) {
-      fromRelay.pipe(device)
-    }
-    paths.push([fromRelay, device])
+    watch(device)
+    device.once('data', (handshake) => {
+      requests.push(handshake.toString())
+      if (!handshake.includes(`GET /${admittedPath}`)) {
+        device.end('HTTP/1.1 404 Not Found\r\n\r\n')
+        return
+      }
+      const fromRelay = connect(Number(new URL(target).port), 'localhost')
+      watch(fromRelay)
+      fromRelay.write(handshake)
+      device.pipe(fromRelay)
+      const canBeHeld = handshake.includes(
+        `${heldDevice.name}=${heldDevice.value}`
+      )
+      if (!isHeld || !canBeHeld) {
+        fromRelay.pipe(device)
+      }
+      if (canBeHeld) {
+        heldPaths.push([fromRelay, device])
+      }
+    })
   }).listen(port)
   return {
-    url: `ws://localhost:${port}`,
+    url: `ws://localhost:${port}/`,
+    requests,
     hold: () => {
       isHeld = true
-      paths.forEach(([fromRelay, device]) => fromRelay.unpipe(device))
+      heldPaths.forEach(([fromRelay, device]) => fromRelay.unpipe(device))
     },
     release: () => {
       isHeld = false
-      paths.forEach(([fromRelay, device]) => fromRelay.pipe(device))
+      heldPaths.forEach(([fromRelay, device]) => fromRelay.pipe(device))
     },
     close: () => {
       gate.close()
-      paths.flat().forEach((socket) => socket.destroy())
+      sockets.forEach((socket) => socket.destroy())
     }
   }
 }
 
 const openSharingDevices = async (browser: Browser) => {
-  const gate = await openGateToRelay()
+  const gate = await openGate()
   const [{ page: first }, { page: second }] = [
     await openDevice(browser),
     await openDevice(browser)
   ]
+  await first.context().addCookies([{ ...heldDevice, url: origin }])
   await leaveOldDatabase(first, await createOldDatabase())
   await openSharedDatabase(second, await shareDatabase(first, gate.url))
   await second.goto(`${origin}/contacts`)
@@ -594,4 +626,152 @@ test('puts a logo uploaded on one device on the invoices of another', async ({
     '/Width 300\n/Height 100'
   )
   gate.close()
+})
+
+const openDevicesWithTwoServers = async (browser: Browser) => {
+  const [{ page: first }, { page: second }] = [
+    await openDevice(browser),
+    await openDevice(browser)
+  ]
+  await leaveOldDatabase(first, await createOldDatabase())
+  const phrase = await shareDatabase(first)
+  await openSharedDatabase(second, phrase)
+  const backup = await openTestRelay(await findFreePort())
+  await addServer(first, backup.url)
+  await expect(serverRow(second, backup.url)).toContainText(
+    'Stav: synchronizováno'
+  )
+  return { first, second, phrase, backup }
+}
+
+test('syncs through another server while the main one is down', async ({
+  browser
+}) => {
+  const { first, second, phrase, backup } =
+    await openDevicesWithTwoServers(browser)
+  await relay.stop()
+  await expect(first.getByRole('status')).toHaveText('Server nedostupný')
+  await expect(serverRow(first, relay.url)).toContainText(
+    /nedostupný, nebo odmítá přístup, poslední synchronizace \d/
+  )
+  await createInvoice(first, '2026-001')
+  await expect(provisional(first)).toHaveCount(1)
+  await second.goto(`${origin}/invoices`)
+  await expect(invoice(second, '2026-001')).toBeVisible()
+
+  const { page: third } = await openDevice(browser)
+  await addSharedDatabase(third, 'treti', phrase, backup.url)
+  await expect(third.getByText('Aktivní databáze:')).toBeVisible()
+  await third.goto(`${origin}/invoices`)
+  await expect(invoice(third, '2026-001')).toBeVisible()
+  await backup.stop()
+})
+
+test('uses the chosen main server and forgets a removed one on every device', async ({
+  browser
+}) => {
+  const { first, second, backup } = await openDevicesWithTwoServers(browser)
+  const status = first.getByRole('status')
+  const press = (page: Page, address: string, name: string) =>
+    serverRow(page, address).getByRole('button', { name }).click()
+  await press(second, backup.url, 'Zvolit jako hlavní')
+  await expect(serverRow(first, backup.url)).toContainText('Hlavní')
+  await press(first, backup.url, 'Odebrat')
+  await expect(
+    first.getByText('Nejdřív zvolte jiný hlavní server.')
+  ).toBeVisible()
+
+  await relay.stop()
+  await expect(serverRow(first, relay.url)).toContainText('nedostupný')
+  await expect(status).toHaveText('Synchronizováno')
+  await createInvoice(first, '2026-001')
+  await expect(button(first, 'PDF')).toBeEnabled()
+  await expect(provisional(first)).toHaveCount(0)
+  await download(first, 'PDF')
+
+  await first.goto(`${origin}/local-dbs`)
+  await button(first, 'Vypnout synchronizaci').click()
+  await expect(status).toBeHidden()
+  await expect(serverRow(first, backup.url)).toContainText('nepřipojeno')
+  await expect(serverRow(second, backup.url)).toContainText(
+    'Stav: synchronizováno'
+  )
+  await button(first, 'Zapnout synchronizaci').click()
+  await expect(status).toHaveText('Synchronizováno')
+  await expect(serverRow(first, backup.url)).toContainText(
+    'Stav: synchronizováno'
+  )
+  await press(first, relay.url, 'Odebrat')
+  await expect(
+    first.getByText('synchronizované se všemi servery v seznamu')
+  ).toBeVisible()
+  first.once('dialog', (warning) => {
+    expect(warning.message()).toContain('může vystavit stejné číslo faktury')
+    void warning.dismiss()
+  })
+  await press(first, relay.url, 'Zvolit jako hlavní')
+  await expect(first.getByText('Hlavní server změníte')).toBeVisible()
+  await expect(serverRow(first, backup.url)).toContainText('Hlavní')
+  relay = await openTestRelay(Number(new URL(relay.url).port))
+  await expect(serverRow(first, relay.url)).toContainText(
+    'Stav: synchronizováno',
+    { timeout: 30_000 }
+  )
+
+  const asked = first.waitForEvent('dialog')
+  const pressed = press(first, relay.url, 'Odebrat')
+  const question = await asked
+  expect(question.message()).toContain('Zašifrovaná data na něm zůstanou')
+  await question.accept()
+  await pressed
+  for (const page of [first, second]) {
+    await expect(serverRow(page, relay.url)).toBeHidden()
+    await expect(serverRow(page, backup.url)).toBeVisible()
+    await expect(button(page, 'Odebrat')).toBeHidden()
+  }
+  await backup.stop()
+})
+
+test('uses a server behind a secret path and tells the path to nobody else', async ({
+  browser
+}) => {
+  const path = randomBytes(32).toString('hex')
+  const hidden = await openTestRelay(await findFreePort())
+  const guard = await openGate(hidden.url, `${path}?`)
+  const open = await openGate()
+  const [first, second, third] = [
+    await openDevice(browser),
+    await openDevice(browser),
+    await openDevice(browser)
+  ]
+  await leaveOldDatabase(first.page, await createOldDatabase())
+  const phrase = await shareDatabase(first.page, open.url)
+  await addServer(first.page, guard.url + path)
+
+  await addSharedDatabase(second.page, 'druhe', phrase, guard.url + path)
+  await expect(serverRow(second.page, open.url)).toContainText(
+    'Stav: synchronizováno'
+  )
+  await second.page.goto(`${origin}/contacts`)
+  await expect(
+    second.page.getByRole('link', { name: client, exact: true })
+  ).toBeVisible()
+
+  await addSharedDatabase(third.page, 'treti', phrase, guard.url)
+  await expect(serverRow(third.page, guard.url)).toContainText(
+    'nedostupný, nebo odmítá přístup'
+  )
+  await expect(serverRow(third.page, open.url)).toBeHidden()
+
+  const requests = open.requests.join('\n')
+  const number = await first.page.getByTestId('database-number').innerText()
+  expect(requests).toContain(`ownerId=${number}`)
+  for (const { page, written } of [first, second]) {
+    expect([...written, page.url()].join('\n')).not.toContain(path)
+  }
+  expect(requests).not.toContain(path)
+  expect(relay.readStored()).not.toContain(path)
+  open.close()
+  guard.close()
+  await hidden.stop()
 })
