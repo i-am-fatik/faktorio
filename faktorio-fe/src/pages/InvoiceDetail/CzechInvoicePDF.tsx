@@ -570,7 +570,7 @@ export const CzechInvoicePDFPage = ({
       >
         <Text>
           Faktura vystavena na{' '}
-          <Link href="https://faktorio.cz">faktorio.cz</Link>
+          <Link href="https://faktorio.agora.gripe">faktorio.agora.gripe</Link>
         </Text>
       </View>
     </Page>

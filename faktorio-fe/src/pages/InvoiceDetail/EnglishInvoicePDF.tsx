@@ -555,7 +555,8 @@ export const EnglishInvoicePDFPage = ({
         }}
       >
         <Text>
-          Invoice issued on <Link href="faktorio.cz">faktorio.cz</Link>
+          Invoice issued on{' '}
+          <Link href="https://faktorio.agora.gripe">faktorio.agora.gripe</Link>
         </Text>
       </View>
     </Page>
