@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { Fragment, useState, useEffect, useCallback, useRef } from 'react'
 import {
   addSharedDatabase,
   createDatabase,
@@ -9,13 +9,13 @@ import {
 } from '../lib/local-db/localDatabases'
 import { useDb } from '../lib/local-db/DbContext'
 import { AddSharedDatabase } from '../components/AddSharedDatabase'
+import { RecoveryPhrase } from '../components/RecoveryPhrase'
 import { SyncSettings } from '../components/SyncSettings'
 import { useAuth } from '../lib/AuthContext'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { Button } from '../components/ui/button'
-import { Textarea } from '../components/ui/textarea'
-import { Download, Upload, Database, LogOut, Settings } from 'lucide-react'
+import { Download, Upload, Database, LogOut } from 'lucide-react'
 import { createId } from '@paralleldrive/cuid2'
 import { UserSelectType } from 'faktorio-db/schema'
 
@@ -32,14 +32,6 @@ const defaultUser: UserSelectType = {
 
 const userNotLoaded =
   'Uložené uživatelské údaje se nenačetly. Obnovte stránku a zkuste to znovu.'
-
-const defaultEnvVars = `JWT_SECRET=lsk_${createId()}
-# nepovinne
-OPENROUTER_API_KEY=
-VAPID_PRIVATE_KEY=
-VAPID_PUBLIC_KEY=
-VAPID_SUBJECT=mailto:admin@example.com
-`
 
 export function LocalDbManagementPage() {
   const [dbFiles, setDbFiles] = useState<string[]>()
@@ -58,10 +50,6 @@ export function LocalDbManagementPage() {
   const [userEmail, setUserEmail] = useState('')
   const [isSavingUser, setIsSavingUser] = useState(false)
 
-  // Environment variables state
-  const [envVars, setEnvVars] = useState('')
-  const [isSavingEnv, setIsSavingEnv] = useState(false)
-
   const {
     activeDbName,
     localDatabase,
@@ -78,16 +66,6 @@ export function LocalDbManagementPage() {
   const { token, logout } = useAuth()
   const isLocalUser = token?.startsWith('local_')
 
-  // Load environment variables from localStorage
-  const loadEnvVars = useCallback(() => {
-    const stored = localStorage.getItem('local_env_vars')
-    if (stored) {
-      setEnvVars(stored)
-    } else {
-      setEnvVars(defaultEnvVars)
-    }
-  }, [])
-
   // Initialize default user if none exists
   useEffect(() => {
     console.log('localUser', localUser)
@@ -99,8 +77,7 @@ export function LocalDbManagementPage() {
       setUserFullName(localUser.name)
       setUserEmail(localUser.email)
     }
-    loadEnvVars()
-  }, [localUser, setLocalUser, loadEnvVars])
+  }, [localUser, setLocalUser])
 
   const loadFiles = useCallback(async () => {
     setLoading(true)
@@ -169,13 +146,18 @@ export function LocalDbManagementPage() {
       return false
     }
 
+    if (localUser === undefined) {
+      setError(userNotLoaded)
+      return false
+    }
+
     setIsCreating(true)
     setError(null)
     try {
       console.log(`Creating database: ${filename}`)
       await create(filename)
       await loadFiles()
-      setSuccess(`Databáze '${filename}' byla úspěšně vytvořena.`)
+      await handleLoadDb(filename)
       return true
     } catch (err: any) {
       console.error('Error creating database:', err)
@@ -350,22 +332,6 @@ export function LocalDbManagementPage() {
     }
   }
 
-  const handleSaveEnvVars = () => {
-    setIsSavingEnv(true)
-    setError(null)
-    try {
-      localStorage.setItem('local_env_vars', envVars)
-      setSuccess('Proměnné prostředí byly úspěšně uloženy.')
-    } catch (err: any) {
-      console.error('Error saving env vars:', err)
-      setError(
-        `Nepodařilo se uložit proměnné prostředí: ${err.message || 'Neznámá chyba'}`
-      )
-    } finally {
-      setIsSavingEnv(false)
-    }
-  }
-
   const renderUserForm = () => {
     if (token && !isLocalUser) {
       return (
@@ -429,51 +395,6 @@ export function LocalDbManagementPage() {
     )
   }
 
-  const renderEnvVarsForm = () => {
-    if (token && !isLocalUser) {
-      return null
-    }
-
-    return (
-      <div className="space-y-2 p-4 bg-surface-subtle rounded-lg border">
-        <h3 className="text-xl flex items-center">
-          <Settings className="h-5 w-5 mr-2" />
-          Nastavení proměnných prostředí
-        </h3>
-        <p className="text-sm text-fg-subtle">
-          Zadejte proměnné prostředí pro lokální běh aplikace. Formát:
-          KLÍČ=hodnota (jeden pár na řádek). Nepovinné-klíče jsou potřeba jen
-          pro některé funkce.
-        </p>
-
-        <div className="space-y-3">
-          <div>
-            <Label htmlFor="envVars" className="text-sm font-medium">
-              Proměnné prostředí
-            </Label>
-            <Textarea
-              id="envVars"
-              value={envVars}
-              onChange={(e) => setEnvVars(e.target.value)}
-              placeholder={defaultEnvVars}
-              className="mt-1 font-mono text-sm"
-              rows={10}
-              disabled={isSavingEnv}
-            />
-          </div>
-
-          <Button
-            onClick={handleSaveEnvVars}
-            disabled={isSavingEnv}
-            className="w-full"
-          >
-            {isSavingEnv ? 'Ukládám...' : 'Uložit proměnné prostředí'}
-          </Button>
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-4">
       <h3 className="text-2xl font-bold">Správa lokálních databází</h3>
@@ -492,9 +413,6 @@ export function LocalDbManagementPage() {
 
       {/* User form always visible when not authenticated or when in local mode */}
       {(!token || isLocalUser) && !activeDbName && renderUserForm()}
-
-      {/* Environment variables form */}
-      {(!token || isLocalUser) && renderEnvVarsForm()}
 
       {activeDbName && (
         <div className="bg-info-subtle border border-info-line text-info-strong px-4 py-3 rounded flex justify-between items-center">
@@ -516,11 +434,10 @@ export function LocalDbManagementPage() {
       )}
 
       {localDatabase && (
-        <SyncSettings
-          key={localDatabase.user.id}
-          sync={localDatabase.sync}
-          recoveryPhrase={localDatabase.recoveryPhrase}
-        />
+        <Fragment key={localDatabase.user.id}>
+          <RecoveryPhrase {...localDatabase.recoveryPhrase} />
+          <SyncSettings sync={localDatabase.sync} />
+        </Fragment>
       )}
 
       <div className="space-y-2">

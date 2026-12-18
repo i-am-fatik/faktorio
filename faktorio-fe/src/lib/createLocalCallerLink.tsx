@@ -21,54 +21,14 @@ export interface LocalCallerLinkOptions<TRouter extends AppRouter> {
     Promise<inferRouterContext<TRouter>> | inferRouterContext<TRouter>
 }
 
-function parseEnvVars(): {
-  TURSO_DATABASE_URL: string
-  TURSO_AUTH_TOKEN: string
-  JWT_SECRET: string
-  OPENROUTER_API_KEY: string
-  VAPID_PRIVATE_KEY: string
-  VAPID_PUBLIC_KEY: string
-  VAPID_SUBJECT: string
-} {
-  const envVarsString = localStorage.getItem('local_env_vars')
-  const envVars: Record<string, string> = {}
-
-  if (envVarsString) {
-    const lines = envVarsString.split('\n')
-    for (const line of lines) {
-      const trimmed = line.trim()
-      if (trimmed && !trimmed.startsWith('#') && trimmed.includes('=')) {
-        const [key, ...valueParts] = trimmed.split('=')
-        const value = valueParts.join('=')
-        if (key.trim()) {
-          envVars[key.trim()] = value.trim()
-        }
-      }
-    }
-  }
-
-  // Provide defaults for required environment variables
-  const defaults = {
-    TURSO_DATABASE_URL: '',
-    TURSO_AUTH_TOKEN: '',
-    JWT_SECRET: 'local_secret_key',
-    OPENROUTER_API_KEY: '',
-    VAPID_PRIVATE_KEY: '',
-    VAPID_PUBLIC_KEY: '',
-    VAPID_SUBJECT: 'mailto:admin@example.com'
-  }
-
-  return {
-    TURSO_DATABASE_URL:
-      envVars.TURSO_DATABASE_URL || defaults.TURSO_DATABASE_URL,
-    TURSO_AUTH_TOKEN: envVars.TURSO_AUTH_TOKEN || defaults.TURSO_AUTH_TOKEN,
-    JWT_SECRET: envVars.JWT_SECRET || defaults.JWT_SECRET,
-    OPENROUTER_API_KEY:
-      envVars.OPENROUTER_API_KEY || defaults.OPENROUTER_API_KEY,
-    VAPID_PRIVATE_KEY: envVars.VAPID_PRIVATE_KEY || defaults.VAPID_PRIVATE_KEY,
-    VAPID_PUBLIC_KEY: envVars.VAPID_PUBLIC_KEY || defaults.VAPID_PUBLIC_KEY,
-    VAPID_SUBJECT: envVars.VAPID_SUBJECT || defaults.VAPID_SUBJECT
-  }
+const localEnv = {
+  TURSO_DATABASE_URL: '',
+  TURSO_AUTH_TOKEN: '',
+  JWT_SECRET: 'local_secret_key',
+  OPENROUTER_API_KEY: '',
+  VAPID_PRIVATE_KEY: '',
+  VAPID_PUBLIC_KEY: '',
+  VAPID_SUBJECT: 'mailto:admin@example.com'
 }
 
 /**
@@ -77,6 +37,7 @@ function parseEnvVars(): {
 export function createLocalCallerLink<TRouter extends AppRouter>(
   opts: LocalCallerLinkOptions<TRouter>
 ): TRPCLink<TRouter> {
+  localStorage.removeItem('local_env_vars')
   return () => {
     // This function is called for each operation
     return ({ op }) => {
@@ -147,9 +108,8 @@ export function createLocalRunLink(
     router: appRouter,
 
     createContext: () => {
-      const env = parseEnvVars()
       return {
-        env,
+        env: localEnv,
         req: {} as Request,
         generateToken: () => Promise.resolve(''),
         sendEmail: () => Promise.resolve(),

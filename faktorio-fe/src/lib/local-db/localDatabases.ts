@@ -29,6 +29,11 @@ import {
   readDatabaseFile
 } from './initSql'
 import { openProjection } from './projection'
+import {
+  forgetPhraseSaved,
+  openRecoveryPhrase,
+  rememberPhraseSaved
+} from './recoveryPhrase'
 import { forgetSync, openSync, rememberRelay, rememberSharing } from './sync'
 
 const ownersQuery = createQueryBuilder(deviceEvoluSchema)((db) =>
@@ -95,6 +100,7 @@ const startEvolu = async () => {
     app.rename(id, null)
     getOrThrow(await app.remove(id))
     forgetSync(id)
+    forgetPhraseSaved(id)
   }
   const openOwner = async (id: OwnerId) => {
     while (!isListedInThisTab(id)) {
@@ -233,7 +239,7 @@ const open = async (name: string, localUser: schema.UserSelectType) => {
     db: drizzle(database, { schema }),
     user,
     sync: openSync(evolu, deps),
-    recoveryPhrase: evolu.appOwner.mnemonic,
+    recoveryPhrase: openRecoveryPhrase(evolu.appOwner),
     subscribeToDeletion
   }
 }
@@ -309,6 +315,7 @@ export const addSharedDatabase = (
     }
     rememberRelay(ownerId, relayAddress)
     rememberSharing(ownerId)
+    rememberPhraseSaved(ownerId)
     await storeOwner(secret, NonEmptyTrimmedString100.orThrow(name))
   })
 

@@ -49,6 +49,11 @@ const openDevice = async (browser: Browser) => {
   return { page, readWritten }
 }
 
+const phraseReminder = 'Uložte si obnovovací frázi'
+
+const button = (page: Page, name: string) =>
+  page.getByRole('button', { name, exact: true })
+
 const invoice = (page: Page, number: string) =>
   page.getByRole('link', { name: number }).first()
 
@@ -93,7 +98,6 @@ const shareDatabase = async (page: Page, address: string = relay.url) => {
     .first()
     .fill(address)
   await page.getByRole('button', { name: 'Zapnout synchronizaci' }).click()
-  await page.getByRole('button', { name: 'Zobrazit obnovovací frázi' }).click()
   return page.getByTestId('recovery-phrase').innerText()
 }
 
@@ -115,8 +119,6 @@ const addSharedDatabase = async (
 
 const openSharedDatabase = async (page: Page, phrase: string) => {
   await addSharedDatabase(page, 'druhe', phrase)
-  await expect(page.getByText('byla úspěšně vytvořena')).toBeVisible()
-  await page.getByRole('button', { name: 'Načíst' }).click()
   await expect(page.getByText('Aktivní databáze:')).toBeVisible()
 }
 
@@ -137,10 +139,13 @@ test('shows the records of a database added with its phrase', async ({
   await leaveOldDatabase(first.page, await createOldDatabase(['2026-001']))
   const phrase = await shareDatabase(first.page)
   await openSharedDatabase(second.page, ` ${phrase.toUpperCase()} `)
+  await expect(button(second.page, 'Zobrazit obnovovací frázi')).toBeVisible()
   await second.page.goto(`${origin}/contacts`)
   await expect(
     second.page.getByRole('link', { name: client, exact: true })
   ).toBeVisible()
+  await expect(second.page.getByText(phraseReminder)).toBeHidden()
+  await expect(first.page.getByTestId('recovery-phrase')).toHaveText(phrase)
   await second.page.goto(`${origin}/invoices`)
   await expect(invoice(second.page, '2026-001')).toBeVisible()
 
@@ -314,9 +319,6 @@ const openSharingDevices = async (browser: Browser) => {
   first.on('download', (file) => downloads.push(file.suggestedFilename()))
   return { first, second, gate, downloads }
 }
-
-const button = (page: Page, name: string) =>
-  page.getByRole('button', { name, exact: true })
 
 const download = async (page: Page, name: string) => {
   const [file] = await Promise.all([
@@ -539,7 +541,6 @@ test('counts a database added with a phrase as shared before its first sync', as
   const { page: second } = await openDevice(browser)
   const unreachable = `ws://localhost:${await findFreePort()}`
   await addSharedDatabase(second, 'druhe', phrase, unreachable)
-  await button(second, 'Načíst').click()
   await button(second, 'Vypnout synchronizaci').click()
 
   await second.goto(`${origin}/my-details`)

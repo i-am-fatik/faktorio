@@ -1,0 +1,62 @@
+import { useState, useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import type { LocalDatabase } from '@/lib/local-db/localDatabases'
+
+export const RecoveryPhrase = ({
+  words,
+  isSaved,
+  confirmSaved
+}: LocalDatabase['recoveryPhrase']) => {
+  const isPhraseSaved = useSyncExternalStore(isSaved.subscribe, isSaved.get)
+  const [isRequested, setIsRequested] = useState(false)
+  const isShown = isRequested || !isPhraseSaved
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(words)
+      toast.success('Obnovovací fráze je ve schránce.')
+    } catch {
+      toast.error('Frázi se nepodařilo zkopírovat, opište ji.')
+    }
+  }
+
+  return (
+    <div className="space-y-2 p-4 bg-surface-subtle rounded-lg border">
+      <h3 className="text-xl">Obnovovací fráze</h3>
+      {!isPhraseSaved && (
+        <p className="font-bold">
+          Uložte si ji teď, nejlépe do správce hesel. Bez ní vám data nikdo
+          neobnoví.
+        </p>
+      )}
+      <p className="text-sm text-fg-subtle">
+        Přidáte s ní databázi na dalším zařízení a po ztrátě zařízení vrátíte
+        data ze synchronizačního serveru. Kdo ji zná, může všechna data číst i
+        měnit.
+      </p>
+      {isShown && (
+        <p className="font-mono" data-testid="recovery-phrase">
+          {words}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {isShown && (
+          <Button variant="outline" onClick={copy}>
+            Zkopírovat frázi
+          </Button>
+        )}
+        {isPhraseSaved ? (
+          <Button
+            variant="outline"
+            onClick={() => setIsRequested(!isRequested)}
+          >
+            {isShown ? 'Skrýt obnovovací frázi' : 'Zobrazit obnovovací frázi'}
+          </Button>
+        ) : (
+          <Button onClick={confirmSaved}>Frázi mám uloženou</Button>
+        )}
+      </div>
+    </div>
+  )
+}

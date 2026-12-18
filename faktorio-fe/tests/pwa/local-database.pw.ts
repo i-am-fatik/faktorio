@@ -332,10 +332,17 @@ test('imports a file once and forgets a deleted database', async ({ page }) => {
   await page.goto(`${origin}/contacts`)
   await expect(page.getByText(client).first()).toBeVisible()
 
-  await page.goto(`${origin}/local-dbs`)
+  await page.getByRole('link', { name: 'Zobrazit frázi' }).click()
+  await page.getByRole('button', { name: 'Frázi mám uloženou' }).click()
+  const readPhraseKeys = () =>
+    page.evaluate(() =>
+      Object.keys(localStorage).filter((key) => key.includes('phrase'))
+    )
+  expect(await readPhraseKeys()).toHaveLength(1)
   page.on('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Smazat' }).click()
   await expect(page.getByText('Nebyly nalezeny žádné')).toBeVisible()
+  expect(await readPhraseKeys()).toEqual([])
   await page.goto(`${origin}/local-dbs`)
   await expect(page.getByText('Nebyly nalezeny žádné')).toBeVisible()
 })
@@ -467,6 +474,7 @@ test('keeps the local user whose details did not load', async ({
     () => page.getByRole('button', { name: 'Načíst' }).click(),
     () => page.getByRole('button', { name: 'Export' }).click(),
     () => startImport(page, 'druha.sqlite', content),
+    () => startCreatingDatabase(page, 'nova'),
     () => page.getByRole('button', { name: 'Uložit údaje' }).click()
   ]) {
     await page.reload()
@@ -555,8 +563,8 @@ test('says at once that another database did not open next to an open one', asyn
   await leaveOldDatabase(page, await createOldDatabase())
   await openContact(page, client)
   await page.goto(`${origin}/local-dbs`)
-  await startCreatingDatabase(page, 'druha')
-  await expect(page.getByText('byla úspěšně vytvořena')).toBeVisible()
+  await startImport(page, 'druha.sqlite', await createOldDatabase())
+  await expect(page.getByText('byla úspěšně importována')).toBeVisible()
   const load = page
     .getByRole('listitem')
     .filter({ hasText: 'druha' })
@@ -790,7 +798,69 @@ test('works on after a save the device had no room for', async ({
   await goInsideApp(page, '/local-dbs')
   await expect(page.getByText(fileName).first()).toBeVisible()
   await startCreatingDatabase(page, 'druha')
-  await expect(page.getByText('byla úspěšně vytvořena')).toBeVisible()
+  await expect(page.getByText('Aktivní databáze: druha.sqlite')).toBeVisible()
+})
+
+test('asks to save the phrase of a new database until the user confirms it', async ({
+  page
+}) => {
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = async (text) => {
+      document.title = text
+    }
+  })
+  await page.goto(`${origin}/local-dbs`)
+  await expect(page.getByLabel('Celé jméno')).toHaveValue('uzivatel')
+  await startCreatingDatabase(page, 'prvni')
+  const phrase = page.getByTestId('recovery-phrase')
+  await expect(phrase).toHaveText(/^([a-z]+ ){23}[a-z]+$/)
+  const words = await phrase.innerText()
+  await page.getByRole('button', { name: 'Zkopírovat frázi' }).click()
+  await expect(page).toHaveTitle(words)
+
+  const reminder = page.getByText('Uložte si obnovovací frázi')
+  await expect(reminder).toBeHidden()
+  await page.goto(`${origin}/contacts`)
+  await expect(reminder).toBeVisible()
+  await page.getByRole('link', { name: 'Zobrazit frázi' }).click()
+  await expect(phrase).toHaveText(words)
+  await page.getByRole('button', { name: 'Frázi mám uloženou' }).click()
+  await expect(phrase).toBeHidden()
+
+  await page.goto(`${origin}/contacts`)
+  await expect(page.getByText('Přidat klienta').first()).toBeVisible()
+  await expect(reminder).toBeHidden()
+  await page.goto(`${origin}/local-dbs`)
+  await page.getByRole('button', { name: 'Zobrazit obnovovací frázi' }).click()
+  await expect(phrase).toHaveText(words)
+  expect(
+    await page.evaluate(() => JSON.stringify({ ...localStorage }))
+  ).not.toContain(words)
+})
+
+test('asks for the phrase of an old database and keeps it next to a new one', async ({
+  page
+}) => {
+  await leaveOldDatabase(page, await createOldDatabase())
+  await page.goto(`${origin}/contacts`)
+  const contact = page.getByRole('link', { name: client, exact: true })
+  await expect(contact).toBeVisible()
+  await expect(page.getByText('Uložte si obnovovací frázi')).toBeVisible()
+  await page.goto(`${origin}/local-dbs`)
+  const phrase = page.getByTestId('recovery-phrase')
+  const words = await phrase.innerText()
+
+  await startCreatingDatabase(page, 'druha')
+  await expect(page.getByText('Aktivní databáze: druha.sqlite')).toBeVisible()
+  await expect(phrase).not.toHaveText(words)
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: fileName })
+    .getByRole('button', { name: 'Načíst' })
+    .click()
+  await expect(phrase).toHaveText(words)
+  await page.goto(`${origin}/contacts`)
+  await expect(contact).toBeVisible()
 })
 
 test('says that a database did not open and sends nothing', async ({
@@ -809,8 +879,8 @@ test('says that a database did not open and sends nothing', async ({
   const error = page.getByText('Chyba při načítání databáze')
   await page.getByRole('button', { name: 'Načíst' }).click()
   await expect(error).toBeVisible()
-  await startCreatingDatabase(page, 'druha')
-  await expect(page.getByText('byla úspěšně vytvořena')).toBeVisible()
+  await startImport(page, 'druha.sqlite', await createOldDatabase())
+  await expect(page.getByText('byla úspěšně importována')).toBeVisible()
   await page.getByRole('link', { name: 'Přihlásit se' }).click()
   await expect(page.getByLabel('Heslo')).toBeVisible()
   await page.goBack()

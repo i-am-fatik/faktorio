@@ -11,6 +11,7 @@ import { DbProvider, useDb } from './lib/local-db/DbContext'
 
 import { ErrorBoundary } from './ErrorBoundary'
 import { Header } from './components/Header'
+import { RecoveryPhraseReminder } from './components/RecoveryPhraseReminder'
 import { Alert, AlertDescription, AlertTitle } from './components/ui/alert'
 import { Button } from './components/ui/button'
 
@@ -52,6 +53,7 @@ const SharedInvoicePage = lazy(() =>
 function AppContent() {
   const { isLoaded } = useUser()
   const { isSignedIn } = useAuth()
+  const { localDatabase } = useDb()
 
   if (!isLoaded) {
     return <SpinnerContainer loading={true} />
@@ -64,6 +66,9 @@ function AppContent() {
           <Header />
           <main className="flex-1">
             <div className="container mx-auto px-2 py-4 md:p-4">
+              {localDatabase && (
+                <RecoveryPhraseReminder {...localDatabase.recoveryPhrase} />
+              )}
               <Suspense fallback={<SpinnerContainer loading={true} />}>
                 <Switch>
                   <Route

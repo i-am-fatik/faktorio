@@ -6,13 +6,9 @@ import { Label } from '@/components/ui/label'
 import type { LocalDatabase } from '@/lib/local-db/localDatabases'
 import { defaultRelay } from '@/lib/local-db/sync'
 
-export const SyncSettings = ({
-  sync,
-  recoveryPhrase
-}: Pick<LocalDatabase, 'sync' | 'recoveryPhrase'>) => {
+export const SyncSettings = ({ sync }: Pick<LocalDatabase, 'sync'>) => {
   const relay = useSyncExternalStore(sync.relay.subscribe, sync.relay.get)
   const [address, setAddress] = useState(relay ?? defaultRelay)
-  const [isPhraseShown, setIsPhraseShown] = useState(false)
 
   const turnOn = () => {
     try {
@@ -50,21 +46,8 @@ export const SyncSettings = ({
         )}
       </div>
       <p className="text-sm text-fg-subtle">
-        Na dalším zařízení databázi přidáte její obnovovací frází. Kdo frázi
-        zná, může všechna data číst i měnit. Bez ní se k datům na serveru
-        nedostanete ani vy.
+        Na dalším zařízení databázi přidáte její obnovovací frází.
       </p>
-      {isPhraseShown && (
-        <p className="font-mono" data-testid="recovery-phrase">
-          {recoveryPhrase}
-        </p>
-      )}
-      <Button
-        variant="outline"
-        onClick={() => setIsPhraseShown(!isPhraseShown)}
-      >
-        {isPhraseShown ? 'Skrýt obnovovací frázi' : 'Zobrazit obnovovací frázi'}
-      </Button>
     </div>
   )
 }
