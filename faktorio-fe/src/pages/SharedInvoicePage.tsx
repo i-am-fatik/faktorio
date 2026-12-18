@@ -14,6 +14,7 @@ import {
 } from '@/lib/qrCodeGenerator'
 import { trpcClient } from '@/lib/trpcClient'
 import { useQRCodeBase64 } from '@/lib/useQRCodeBase64'
+import { variableSymbolOf } from 'faktorio-api/src/routers/invoices/invoiceNumber'
 
 const PUBLIC_API_BASE = (import.meta as any).env.VITE_PUBLIC_API_URL as
   string | undefined
@@ -66,7 +67,7 @@ export function SharedInvoicePage() {
         accountNumber: getQrPaymentAccountNumber(invoice),
         amount: invoiceTotal + taxTotal,
         currency: invoice.currency,
-        variableSymbol: invoice.number?.replace('-', ''),
+        variableSymbol: variableSymbolOf(invoice.number),
         message: 'Faktura ' + invoice.number
       })
     : null

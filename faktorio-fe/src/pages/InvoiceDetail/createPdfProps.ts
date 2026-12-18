@@ -5,6 +5,7 @@ import {
 } from '@/lib/qrCodeGenerator'
 import type { RouterOutputs } from '@/lib/trpcClient'
 import QRCode from 'qrcode'
+import { variableSymbolOf } from 'faktorio-api/src/routers/invoices/invoiceNumber'
 
 export const createPdfProps = async (
   invoice: RouterOutputs['invoices']['getById'],
@@ -24,7 +25,7 @@ export const createPdfProps = async (
     accountNumber: getQrPaymentAccountNumber(invoice),
     amount: invoiceTotal + taxTotal,
     currency: invoice.currency,
-    variableSymbol: invoice.number.replace('-', ''),
+    variableSymbol: variableSymbolOf(invoice.number),
     message: 'Faktura ' + invoice.number
   })
   const qrPaymentString =

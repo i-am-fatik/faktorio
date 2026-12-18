@@ -15,6 +15,7 @@ import {
   ThirdWidthColumnRight
 } from './pdfStyles'
 import { InvoiceLogo } from './InvoiceLogo'
+import { variableSymbolOf } from 'faktorio-api/src/routers/invoices/invoiceNumber'
 
 export const EnglishInvoicePDF = (props: InvoicePDFPageProps) => (
   <Document>
@@ -218,7 +219,7 @@ export const EnglishInvoicePDFPage = ({
               </FlexRow>
               <FlexRow>
                 <TextLabel>Variable Symbol</TextLabel>
-                <Text>{invoiceData.number.replace('-', '')}</Text>
+                <Text>{variableSymbolOf(invoiceData.number)}</Text>
               </FlexRow>
               <FlexRow>
                 <TextLabel>Payment Method</TextLabel>

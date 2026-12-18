@@ -2,6 +2,7 @@ import {
   SelectInvoiceType,
   InsertInvoiceItemType
 } from 'faktorio-api/src/zodDbSchemas'
+import { variableSymbolOf } from 'faktorio-api/src/routers/invoices/invoiceNumber'
 
 /**
  * Generates ISDOC XML from invoice data
@@ -282,7 +283,7 @@ export function generateIsdocXml(
         <Name>Banka</Name>
         ${invoice.iban ? `<IBAN>${escapeXml(invoice.iban)}</IBAN>` : ''}
         ${invoice.swift_bic ? `<BIC>${escapeXml(invoice.swift_bic)}</BIC>` : ''}
-        <VariableSymbol>${escapeXml(invoice.number?.replace('-', ''))}</VariableSymbol>
+        <VariableSymbol>${escapeXml(variableSymbolOf(invoice.number))}</VariableSymbol>
       </Details>
     </Payment>
   </PaymentMeans>

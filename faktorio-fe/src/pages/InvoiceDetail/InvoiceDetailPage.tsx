@@ -78,6 +78,7 @@ import {
   TableHeader,
   TableRow
 } from '@/components/ui/table'
+import { variableSymbolOf } from 'faktorio-api/src/routers/invoices/invoiceNumber'
 
 export function useInvoiceQueryByUrlParam(): [
   RouterOutputs['invoices']['getById'],
@@ -217,7 +218,7 @@ export const InvoiceDetail = ({
     accountNumber: getQrPaymentAccountNumber(invoice),
     amount: invoiceTotal + taxTotal,
     currency: invoice.currency,
-    variableSymbol: invoice.number?.replace('-', ''),
+    variableSymbol: variableSymbolOf(invoice.number),
     message: 'Faktura ' + invoice.number
   })
 

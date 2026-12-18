@@ -14,6 +14,7 @@ import {
 
 import { reactMainRender } from '@/main'
 import { InvoiceLogo } from './InvoiceLogo'
+import { variableSymbolOf } from 'faktorio-api/src/routers/invoices/invoiceNumber'
 
 // takes a date string in the format YYYY-MM-DD and returns it in the format DD.MM.YYYY
 function reformatDateToCzech(dateString: string) {
@@ -227,7 +228,7 @@ export const CzechInvoicePDFPage = ({
               </FlexRow>
               <FlexRow>
                 <TextLabel>Variabilní symbol</TextLabel>
-                <Text>{invoiceData.number.replace('-', '')}</Text>
+                <Text>{variableSymbolOf(invoiceData.number)}</Text>
               </FlexRow>
               <FlexRow>
                 <TextLabel>Způsob platby</TextLabel>
