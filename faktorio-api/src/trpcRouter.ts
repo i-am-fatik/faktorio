@@ -1,5 +1,6 @@
 import { trpcContext } from './trpcContext'
 import { invoiceRouter } from './routers/invoices/invoiceRouter'
+import { invoiceNumberFormatSchema } from './routers/invoices/invoiceNumber'
 import { contactRouter } from './routers/contactRouter'
 import { protectedProc } from './isAuthorizedMiddleware'
 import {
@@ -68,6 +69,7 @@ export const upsertInvoicingDetailsSchema = z
     phone_number: optionalTrimmedString,
     web_url: optionalTrimmedString,
     logo_url: optionalTrimmedString,
+    invoice_number_format: invoiceNumberFormatSchema.optional(),
     bank_accounts: z.array(bankAccountInputSchema).default([])
   })
 

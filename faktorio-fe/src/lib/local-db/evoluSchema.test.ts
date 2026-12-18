@@ -77,7 +77,8 @@ const releasedColumns = {
     web_url: 'text',
     default_bank_account_id: 'text',
     vat_payer: 'number',
-    logo_url: 'text'
+    logo_url: 'text',
+    invoice_number_format: 'text'
   },
   invoice: {
     originalId: 'text',

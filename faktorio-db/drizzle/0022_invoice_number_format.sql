@@ -1,0 +1,1 @@
+ALTER TABLE `user_invoicing_detail` ADD `invoice_number_format` text;

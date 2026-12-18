@@ -1030,6 +1030,35 @@ test('opens an old database that was never written to', async ({ page }) => {
   await expect(page.getByLabel('Rok')).toBeVisible()
 })
 
+test('numbers invoices in the format chosen in own details', async ({
+  page
+}) => {
+  const year = new Date().getFullYear()
+  const database = new (await initSqlJs()).Database(
+    new Uint8Array(await createOldDatabase([`${year}-001`]))
+  )
+  database.run(
+    'ALTER TABLE user_invoicing_detail DROP COLUMN invoice_number_format'
+  )
+  database.run(
+    "DELETE FROM __migrations WHERE name = 'migration0022_invoice_number_format'"
+  )
+  await leaveOldDatabase(page, [...database.export()])
+  await page.goto(`${origin}/my-details`)
+  const format = page.getByLabel('Formát čísla faktury')
+  await expect(format).toHaveValue('{YYYY}-{NNN}')
+  await expect(page.getByText(`dostane číslo ${year}-002`)).toBeVisible()
+
+  await format.fill('{YYYY}')
+  await expect(page.getByText('právě jedno počítadlo')).toBeVisible()
+  await format.fill('{YYYY}-{MM}-{DD}-{N}')
+  await expect(
+    page.getByText(new RegExp(`dostane číslo ${year}-\\d\\d-\\d\\d-1$`))
+  ).toBeVisible()
+  await saveDetails(page)
+  await expect(format).toHaveValue('{YYYY}-{MM}-{DD}-{N}')
+})
+
 test('works in one tab when the browser cannot share a database between tabs', async ({
   context,
   page

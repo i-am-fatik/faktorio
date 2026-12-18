@@ -1,6 +1,11 @@
 import { ContactForm } from './ContactList/ContactForm'
 import { trpcClient, RouterInputs, RouterOutputs } from '@/lib/trpcClient'
 import { bankAccountInputSchema } from 'faktorio-api/src/zodDbSchemas'
+import {
+  defaultInvoiceNumberFormat,
+  invoiceNumberFormatSchema
+} from 'faktorio-api/src/routers/invoices/invoiceNumber'
+import { djs } from 'faktorio-shared/src/djs'
 import { FkButton } from '@/components/FkButton'
 import { toast } from 'sonner'
 import { ChangeEvent, useCallback, useEffect, useRef, useState } from 'react'
@@ -58,6 +63,7 @@ const invoicingDetailsFormSchema = z.object({
   logo_url: z.string().optional(),
   language: z.string().optional(),
   vat_payer: z.boolean().optional().default(true),
+  invoice_number_format: invoiceNumberFormatSchema,
   bank_accounts: z.array(bankAccountFormSchema)
 })
 
@@ -150,6 +156,8 @@ const toFormValues = (
   web_url: details?.web_url ?? '',
   logo_url: details?.logo_url ?? '',
   vat_payer: Boolean(details?.vat_payer ?? true),
+  invoice_number_format:
+    details?.invoice_number_format ?? defaultInvoiceNumberFormat,
   language: 'cs',
   bank_accounts: details?.bankAccounts.length
     ? ensureConsistentBankAccounts(
@@ -669,6 +677,18 @@ export const UserInvoicingDetails = () => {
   const bankAccounts =
     useWatch({ control: form.control, name: 'bank_accounts' }) ?? []
   const logoUrlValue = useWatch({ control: form.control, name: 'logo_url' })
+  const numberFormat = useWatch({
+    control: form.control,
+    name: 'invoice_number_format'
+  })
+  const numberFormatCheck = invoiceNumberFormatSchema.safeParse(numberFormat)
+  const nextNumber = trpcClient.invoices.nextNumber.useQuery(
+    {
+      taxable_fulfillment_due: djs().format('YYYY-MM-DD'),
+      format: numberFormat
+    },
+    { enabled: numberFormatCheck.success }
+  )
 
   const copyDetailsToClipboard = async () => {
     const currentValues = form.getValues()
@@ -878,6 +898,30 @@ export const UserInvoicingDetails = () => {
                     )}
                   </div>
                 </div>
+              </section>
+
+              <section className="space-y-2">
+                <h3 className="text-lg font-semibold">Číslování faktur</h3>
+                <p className="text-sm text-muted-foreground">
+                  {
+                    '{YYYY}, {YY}, {MM} a {DD} se doplní z data zdanitelného plnění, {N} je pořadí faktury v té řadě a každé další N přidá číslici.'
+                  }
+                </p>
+                <Label htmlFor="invoice-number-format">
+                  Formát čísla faktury
+                </Label>
+                <Controller
+                  control={form.control}
+                  name="invoice_number_format"
+                  render={({ field }) => (
+                    <Input id="invoice-number-format" {...field} />
+                  )}
+                />
+                <p className="text-sm text-muted-foreground">
+                  {numberFormatCheck.success
+                    ? `Příští faktura s dnešním datem zdanitelného plnění dostane číslo ${nextNumber.data ?? '…'}`
+                    : numberFormatCheck.error.issues[0].message}
+                </p>
               </section>
 
               <section className="space-y-4">

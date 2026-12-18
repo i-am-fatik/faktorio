@@ -27,6 +27,7 @@ import { getInvoiceCreateSchema, stringDateSchema } from '../zodSchemas'
 import { djs } from 'faktorio-shared/src/djs'
 import { invoiceItemFormSchema } from '../../zodDbSchemas'
 import { getInvoiceSums } from './getInvoiceSums'
+import { invoiceNumberFormatSchema, nextInvoiceNumber } from './invoiceNumber'
 import { getCNBExchangeRate } from './getCNBExchangeRate'
 import { invoiceShareEventTb, invoiceShareTb } from 'faktorio-db/schema'
 import { getEmailDraft, sendInvoiceEmail } from './invoiceEmail'
@@ -430,6 +431,30 @@ export const invoiceRouter = trpcContext.router({
       })
 
       return invoicesForUser
+    }),
+
+  nextNumber: protectedProc
+    .input(
+      z.object({
+        taxable_fulfillment_due: stringDateSchema,
+        format: invoiceNumberFormatSchema.optional()
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const [details, invoices] = await Promise.all([
+        ctx.db.query.userInvoicingDetailsTb.findFirst({
+          where: eq(userInvoicingDetailsTb.user_id, ctx.user.id)
+        }),
+        ctx.db
+          .select({ number: invoicesTb.number })
+          .from(invoicesTb)
+          .where(eq(invoicesTb.user_id, ctx.user.id))
+      ])
+      return nextInvoiceNumber(
+        input.format ?? details?.invoice_number_format,
+        input.taxable_fulfillment_due,
+        invoices.map(({ number }) => number)
+      )
     }),
 
   /**

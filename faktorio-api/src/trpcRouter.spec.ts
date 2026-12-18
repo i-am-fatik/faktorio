@@ -56,4 +56,25 @@ describe('upsertInvoicingDetailsSchema', () => {
 
     expect(result.registration_no).toBeUndefined()
   })
+
+  it('saves an invoice number format with one counter', () => {
+    const result = upsertInvoicingDetailsSchema.parse({
+      ...validPayload,
+      invoice_number_format: '{YYYY}-{MM}-{DD}-{N}'
+    })
+
+    expect(result.invoice_number_format).toBe('{YYYY}-{MM}-{DD}-{N}')
+  })
+
+  it.each(['{YYYY}-{MM}', '{YYYY}{MM}{DD}{NNN}'])(
+    'refuses the invoice number format %s',
+    (invoice_number_format) => {
+      const result = upsertInvoicingDetailsSchema.safeParse({
+        ...validPayload,
+        invoice_number_format
+      })
+
+      expect(result.error?.issues[0]?.path).toEqual(['invoice_number_format'])
+    }
+  )
 })

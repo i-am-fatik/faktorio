@@ -227,7 +227,8 @@ export const userInvoicingDetailsTb = sqliteTable(
     vat_payer: integer('vat_payer', { mode: 'boolean' })
       .notNull()
       .default(true),
-    logo_url: text('logo_url')
+    logo_url: text('logo_url'),
+    invoice_number_format: text('invoice_number_format')
   },
   (userInvoicingDetails) => {
     return {
