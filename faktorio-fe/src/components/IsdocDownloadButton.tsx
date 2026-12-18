@@ -1,8 +1,10 @@
 import { Button, ButtonProps } from '@/components/ui/button'
 import { trpcClient } from '@/lib/trpcClient'
 import { generateIsdocXml } from '@/lib/isdoc/generateIsdocXml'
+import { useHandOver } from '@/lib/local-db/useHandOver'
 import { snakeCase } from 'lodash-es'
 import { useState } from 'react'
+import { toast } from 'sonner'
 
 interface IsdocDownloadButtonProps extends ButtonProps {
   invoiceId: string
@@ -19,6 +21,8 @@ export function IsdocDownloadButton({
   ...props
 }: IsdocDownloadButtonProps) {
   const [isDownloading, setIsDownloading] = useState(false)
+  const utils = trpcClient.useUtils()
+  const { loadForHandOver } = useHandOver()
   
   // Pre-fetch invoice data for better UX
   const { data: invoice } = trpcClient.invoices.getById.useQuery(
@@ -26,20 +30,23 @@ export function IsdocDownloadButton({
     { enabled: !!invoiceId }
   )
   
-  // Pre-fetch invoicing details
-  const { data: invoicingDetails } = trpcClient.invoicingDetails.useQuery()
-  
-  const handleDownload = () => {
-    if (isDownloading || !invoice) return
+  const handleDownload = async () => {
+    if (isDownloading) return
     
     setIsDownloading(true)
     try {
+      const checkedInvoice = await loadForHandOver(() =>
+        utils.invoices.getById.fetch({ id: invoiceId })
+      )
+      if (!checkedInvoice) return
+      const invoicingDetails = await utils.invoicingDetails.fetch()
+
       // Use a safe check for vat_payer property
       const isVatPayer = Boolean(invoicingDetails && 'vat_payer' in invoicingDetails ? invoicingDetails.vat_payer : false)
-      const xml = generateIsdocXml(invoice, isVatPayer)
+      const xml = generateIsdocXml(checkedInvoice, isVatPayer)
       
       // Create filename for download
-      const baseFileName = `${snakeCase(invoice.your_name ?? '')}-${invoice.number}`
+      const baseFileName = `${snakeCase(checkedInvoice.your_name ?? '')}-${checkedInvoice.number}`
       const fileName = `${baseFileName}.isdoc`
       
       // Create a blob and trigger download
@@ -54,6 +61,7 @@ export function IsdocDownloadButton({
       document.body.removeChild(a)
     } catch (error) {
       console.error('Error downloading ISDOC:', error)
+      toast.error('Chyba při generování ISDOC souboru')
     } finally {
       setIsDownloading(false)
     }

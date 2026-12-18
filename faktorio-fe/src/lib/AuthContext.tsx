@@ -7,15 +7,13 @@ import React, {
 } from 'react'
 import { trpcClient } from './trpcClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { httpBatchLink, type TRPCLink } from '@trpc/client'
-import { observable } from '@trpc/server/observable'
+import { httpBatchLink } from '@trpc/client'
 import { SuperJSON } from 'superjson'
 import { errorToastLink, trpcLinks } from './errorToastLink'
 import type { userT } from 'faktorio-db/schema'
 import { useLocation } from 'wouter'
 
-import type { AppRouter } from 'faktorio-api/src/trpcRouter'
-import type { LocalDatabase } from './local-db/localDatabases'
+import type { OpenDatabase } from './local-db/DbContext'
 const VITE_API_URL = import.meta.env.VITE_API_URL
 
 if (!VITE_API_URL) {
@@ -146,26 +144,6 @@ const AuthProviderInner: React.FC<{ children: React.ReactNode }> = ({
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
-/** A link whose implementation is imported on first use */
-function lazyLink(
-  load: () => Promise<TRPCLink<AppRouter>>
-): TRPCLink<AppRouter> {
-  return (runtime) => {
-    const operationLink = load().then((link) => link(runtime))
-    return ({ op, next }) =>
-      observable((observer) => {
-        let unsubscribe = () => {}
-        operationLink.then(
-          (link) => {
-            unsubscribe = link({ op, next }).subscribe(observer).unsubscribe
-          },
-          (error) => observer.error(error)
-        )
-        return () => unsubscribe()
-      })
-  }
-}
-
 export async function authHeaders() {
   const token = localStorage.getItem('auth_token')
   return token
@@ -177,7 +155,7 @@ export async function authHeaders() {
 
 export const AuthProvider: React.FC<{
   children: React.ReactNode
-  localRun?: LocalDatabase
+  localRun?: OpenDatabase
 }> = ({ children, localRun }) => {
   const [queryClient] = useState(
     () =>
@@ -199,16 +177,9 @@ export const AuthProvider: React.FC<{
 
   const [trpc] = useState<any>(() => {
     if (localRun) {
-      // The whole API router runs in the browser in local mode; load it only then
+      // The whole API router runs in the browser in local mode
       return trpcClient.createClient({
-        links: [
-          errorToastLink,
-          lazyLink(() =>
-            import('./createLocalCallerLink').then(({ createLocalRunLink }) =>
-              createLocalRunLink(localRun)
-            )
-          )
-        ]
+        links: [errorToastLink, localRun.link]
       })
     } else {
       return trpcClient.createClient({

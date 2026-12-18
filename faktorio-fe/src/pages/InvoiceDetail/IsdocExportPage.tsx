@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { IsdocDownloadButton } from '@/components/IsdocDownloadButton'
 import { useParams } from 'wouter'
 import { trpcClient } from '@/lib/trpcClient'
 import { generateIsdocXml } from '@/lib/isdoc/generateIsdocXml'
-import { snakeCase } from 'lodash-es'
 
 /**
  * Page component for exporting invoice data as ISDOC XML format
@@ -12,7 +12,6 @@ import { snakeCase } from 'lodash-es'
 export const IsdocExportPage = () => {
   const { invoiceId } = useParams()
   const [xmlContent, setXmlContent] = useState<string>('')
-  const [fileName, setFileName] = useState<string>('')
 
   // Fetch invoice data
   const invoiceQuery = trpcClient.invoices.getById.useSuspenseQuery({
@@ -30,27 +29,8 @@ export const IsdocExportPage = () => {
       const isVatPayer = Boolean(invoicingDetails && 'vat_payer' in invoicingDetails ? invoicingDetails.vat_payer : false)
       const xml = generateIsdocXml(invoice, isVatPayer)
       setXmlContent(xml)
-      
-      // Create filename for download
-      const baseFileName = `${snakeCase(invoice.your_name ?? '')}-${invoice.number}`
-      setFileName(`${baseFileName}.isdoc`)
     }
   }, [invoice, invoicingDetails])
-
-  // Function to download XML content
-  const downloadXml = () => {
-    if (!xmlContent) return
-    
-    const blob = new Blob([xmlContent], { type: 'application/xml' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = fileName
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
-  }
 
   // Function to display XML content
   const displayXml = () => {
@@ -83,9 +63,9 @@ export const IsdocExportPage = () => {
           </div>
           
           <div className="mb-6 flex flex-wrap gap-3">
-            <Button onClick={downloadXml}>
+            <IsdocDownloadButton invoiceId={invoice.id} variant="default">
               Download ISDOC XML
-            </Button>
+            </IsdocDownloadButton>
             <Button variant="outline" onClick={() => window.history.back()}>
               Back to Invoice
             </Button>

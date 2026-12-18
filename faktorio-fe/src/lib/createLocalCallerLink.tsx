@@ -7,7 +7,7 @@ import { AppRouter, appRouter } from 'faktorio-api/src/trpcRouter'
 import * as schema from 'faktorio-db/schema'
 import { LibSQLDatabase } from 'drizzle-orm/libsql'
 import type { LocalDatabase } from './local-db/localDatabases'
-import { readSeenInvoices } from './local-db/seenInvoices'
+import type { LocalWriteContext } from './local-db/seenInvoices'
 
 export const createCaller: (
   ctx: TrpcContext
@@ -83,6 +83,7 @@ export function createLocalCallerLink<TRouter extends AppRouter>(
       // Returns an observable for the operation result
       return observable((observer) => {
         const { path, input, type, id } = op
+        const { seenInvoices, composeInput }: LocalWriteContext = op.context
 
         // Asynchronously create the context, then the caller
         Promise.resolve(opts.createContext())
@@ -104,8 +105,9 @@ export function createLocalCallerLink<TRouter extends AppRouter>(
             // Execute the procedure
             return type === 'mutation'
               ? opts.runMutation(
-                  () => procedureFn(input),
-                  readSeenInvoices(op.context)
+                  async () =>
+                    procedureFn(composeInput ? await composeInput() : input),
+                  seenInvoices
                 )
               : procedureFn(input)
           })

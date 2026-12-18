@@ -19,6 +19,7 @@ import {
   Receipt
 } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext'
+import { SyncStatus } from './SyncStatus'
 import { ThemeToggle } from './ThemeToggle'
 import { useState } from 'react'
 import { useLocation } from 'wouter'
@@ -153,6 +154,7 @@ export const Header = () => {
       </div>
 
       <nav className="ml-auto flex gap-4 sm:gap-6 items-center">
+        <SyncStatus />
         {isSignedIn ? (
           <>
             {/* Mobile layout */}

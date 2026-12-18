@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {
+  addSharedDatabase,
   createDatabase,
   deleteDatabase,
   exportDatabase,
@@ -7,6 +8,8 @@ import {
   listDatabases
 } from '../lib/local-db/localDatabases'
 import { useDb } from '../lib/local-db/DbContext'
+import { AddSharedDatabase } from '../components/AddSharedDatabase'
+import { SyncSettings } from '../components/SyncSettings'
 import { useAuth } from '../lib/AuthContext'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
@@ -27,6 +30,9 @@ const defaultUser: UserSelectType = {
   updatedAt: new Date()
 }
 
+const userNotLoaded =
+  'Uložené uživatelské údaje se nenačetly. Obnovte stránku a zkuste to znovu.'
+
 const defaultEnvVars = `JWT_SECRET=lsk_${createId()}
 # nepovinne
 OPENROUTER_API_KEY=
@@ -36,7 +42,7 @@ VAPID_SUBJECT=mailto:admin@example.com
 `
 
 export function LocalDbManagementPage() {
-  const [dbFiles, setDbFiles] = useState<string[]>([])
+  const [dbFiles, setDbFiles] = useState<string[]>()
   const [newDbName, setNewDbName] = useState('')
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState<string | null>(null)
@@ -58,14 +64,17 @@ export function LocalDbManagementPage() {
 
   const {
     activeDbName,
+    localDatabase,
     setActiveDatabase,
     clearActiveDatabase,
     isLoading: isDbLoading,
     error: openingError,
+    forgetError,
     localUser,
     setLocalUser
   } = useDb()
   const [error, setError] = useState(openingError)
+  useEffect(forgetError, [forgetError])
   const { token, logout } = useAuth()
   const isLocalUser = token?.startsWith('local_')
 
@@ -82,11 +91,11 @@ export function LocalDbManagementPage() {
   // Initialize default user if none exists
   useEffect(() => {
     console.log('localUser', localUser)
-    if (!localUser) {
+    if (localUser === null) {
       setLocalUser(defaultUser)
       setUserFullName(defaultUser.name)
       setUserEmail(defaultUser.email)
-    } else {
+    } else if (localUser) {
       setUserFullName(localUser.name)
       setUserEmail(localUser.email)
     }
@@ -97,9 +106,9 @@ export function LocalDbManagementPage() {
     setLoading(true)
     try {
       setDbFiles(await listDatabases())
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error loading database files:', err)
-      setError('Nepodařilo se načíst seznam databázových souborů.')
+      setError(`Seznam databází se nepodařilo načíst: ${err.message}`)
     } finally {
       setLoading(false)
     }
@@ -134,11 +143,14 @@ export function LocalDbManagementPage() {
     )
   }
 
-  const handleCreateDb = async () => {
-    const trimmedName = newDbName.trim()
+  const createNamedDatabase = async (
+    name: string,
+    create: (filename: string) => Promise<void>
+  ) => {
+    const trimmedName = name.trim()
     if (!trimmedName) {
       setError('Název databáze nemůže být prázdný.')
-      return
+      return false
     }
 
     // Basic validation for filename characters (optional but good practice)
@@ -146,32 +158,39 @@ export function LocalDbManagementPage() {
       setError(
         'Název databáze může obsahovat pouze písmena, číslice, podtržítka a pomlčky.'
       )
-      return
+      return false
     }
 
     const filename = `${trimmedName}.sqlite`
 
     // Check if file already exists in the tracked list
-    if (dbFiles.includes(filename)) {
+    if (dbFiles?.includes(filename)) {
       setError(`Databáze '${filename}' již existuje.`)
-      return
+      return false
     }
 
     setIsCreating(true)
     setError(null)
     try {
       console.log(`Creating database: ${filename}`)
-      await createDatabase(filename)
+      await create(filename)
       await loadFiles()
-      setNewDbName('') // Clear input
       setSuccess(`Databáze '${filename}' byla úspěšně vytvořena.`)
+      return true
     } catch (err: any) {
       console.error('Error creating database:', err)
       setError(
         `Nepodařilo se vytvořit databázi: ${err.message || 'Neznámá chyba'}`
       )
+      return false
     } finally {
       setIsCreating(false)
+    }
+  }
+
+  const handleCreateDb = async () => {
+    if (await createNamedDatabase(newDbName, createDatabase)) {
+      setNewDbName('') // Clear input
     }
   }
 
@@ -179,6 +198,10 @@ export function LocalDbManagementPage() {
     setError(null)
     setSuccess(null)
 
+    if (localUser === undefined) {
+      setError(userNotLoaded)
+      return
+    }
     // Check if user details are set before allowing database activation
     if (!localUser) {
       setError('Před načtením databáze musíte nastavit uživatelské údaje.')
@@ -249,6 +272,10 @@ export function LocalDbManagementPage() {
   }
 
   const handleSaveUser = () => {
+    if (localUser === undefined) {
+      setError(userNotLoaded)
+      return
+    }
     if (!userFullName.trim()) {
       setError('Jméno je povinný údaj.')
       return
@@ -259,7 +286,7 @@ export function LocalDbManagementPage() {
     try {
       // Create and save the user
       const userData = {
-        ...defaultUser,
+        ...(localUser ?? defaultUser),
         name: userFullName.trim(),
         email: userEmail.trim()
       }
@@ -278,6 +305,10 @@ export function LocalDbManagementPage() {
   const handleExportDb = async (filename: string) => {
     setError(null)
     setSuccess(null)
+    if (localUser === undefined) {
+      setError(userNotLoaded)
+      return
+    }
     setIsExporting(filename)
     try {
       await exportDatabase(filename, localUser ?? defaultUser)
@@ -297,6 +328,10 @@ export function LocalDbManagementPage() {
     const file = files[0]
     setError(null)
     setSuccess(null)
+    if (localUser === undefined) {
+      setError(userNotLoaded)
+      return
+    }
     setIsImporting(true)
 
     try {
@@ -480,15 +515,23 @@ export function LocalDbManagementPage() {
         </div>
       )}
 
+      {localDatabase && (
+        <SyncSettings
+          key={localDatabase.user.id}
+          sync={localDatabase.sync}
+          recoveryPhrase={localDatabase.recoveryPhrase}
+        />
+      )}
+
       <div className="space-y-2">
         <h3 className="text-xl">Existující databáze</h3>
         {loading ? (
           <p>Načítám seznam...</p>
-        ) : dbFiles.length === 0 ? (
+        ) : dbFiles?.length === 0 ? (
           <p>Nebyly nalezeny žádné lokální databáze. Vytvořte nějakou níže.</p>
         ) : (
           <ul className="divide-y">
-            {dbFiles.map((file) => (
+            {dbFiles?.map((file) => (
               <li
                 key={file}
                 className="py-2 flex items-center justify-between group"
@@ -507,6 +550,7 @@ export function LocalDbManagementPage() {
                     onClick={() => handleLoadDb(file)}
                     disabled={
                       isDbLoading ||
+                      isImporting ||
                       isDeleting === file ||
                       activeDbName === file ||
                       isExporting === file
@@ -563,6 +607,15 @@ export function LocalDbManagementPage() {
           </Button>
         </div>
       </div>
+
+      <AddSharedDatabase
+        isAdding={isCreating}
+        onAdd={({ name, phrase, relay }) =>
+          createNamedDatabase(name, (filename) =>
+            addSharedDatabase(filename, phrase, relay)
+          )
+        }
+      />
 
       <div className="space-y-2">
         <h3 className="text-xl">Importovat databázi</h3>

@@ -5,16 +5,22 @@ import {
   createQueryBuilder,
   type Evolu,
   getOrThrow,
+  MnemonicFromString,
+  mnemonicToOwnerSecret,
   NonEmptyTrimmedString100,
   type OwnerId,
-  type OwnerSecret
+  type OwnerSecret,
+  ownerSecretToOwnerId
 } from '@evolu/common'
 import { appOwnerTable, deviceEvoluSchema } from '@evolu/common/local-first'
 import { createEvoluDeps, createRun } from '@evolu/web'
 import { drizzle } from 'drizzle-orm/sql-js'
 import * as schema from 'faktorio-db/schema'
 import { compact, uniq } from 'lodash-es'
+import type { Database } from 'sql.js'
+import { readLocalLogo, toStoredLogo } from '../invoiceLogoStorage'
 import { carryOver } from './carryOver'
+import { EvoluFailure, failWithEvolu, waitForAnswer } from './evoluFailure'
 import { evoluSchema } from './evoluSchema'
 import {
   deleteDatabaseFile,
@@ -23,6 +29,7 @@ import {
   readDatabaseFile
 } from './initSql'
 import { openProjection } from './projection'
+import { forgetSync, openSync, rememberRelay, rememberSharing } from './sync'
 
 const ownersQuery = createQueryBuilder(deviceEvoluSchema)((db) =>
   db
@@ -31,8 +38,34 @@ const ownersQuery = createQueryBuilder(deviceEvoluSchema)((db) =>
     .where('secret', 'is not', null)
 )
 
+const startRun = () => {
+  if (!('withResolvers' in Promise)) {
+    throw new Error(
+      'Tento prohlížeč je na lokální databáze příliš starý. Aktualizujte ho a otevřete Faktorio znovu, data v něm zůstanou.'
+    )
+  }
+  let refuseTab: (failure: EvoluFailure) => void
+  const tabRefused = new Promise<never>((_, reject) => {
+    refuseTab = reject
+  })
+  const run = createRun(
+    createEvoluDeps({
+      onSharedWorkerUnsupported: () =>
+        refuseTab(new EvoluFailure('OneTabOnlyError'))
+    })
+  )
+  return { run, tabRefused }
+}
+let startedRun: ReturnType<typeof startRun> | undefined
+const getRun = () => (startedRun ??= startRun())
+
 const startEvolu = async () => {
-  const run = createRun(createEvoluDeps())
+  const { run } = getRun()
+  if ((await run.deps.getDevicePersistence()) === 'NotPersisted') {
+    throw new Error(
+      'Prohlížeč v tomto okně data neuchová, například protože je soukromé. Otevřete Faktorio v běžném okně.'
+    )
+  }
   const app = await run.orThrow(
     createEvoluApp(evoluSchema, {
       appName: AppName.orThrow('Faktorio'),
@@ -49,7 +82,7 @@ const startEvolu = async () => {
   const loadOwners = () => device.loadQuery(ownersQuery, { cache: false })
   const findOwner = async (name: string) =>
     (await loadOwners()).find((owner) => owner.name === name)
-  const isListed = (ownerId: OwnerId) =>
+  const isListedInThisTab = (ownerId: OwnerId) =>
     app.appOwners.get().some(({ id }) => id === ownerId)
   const createSecret = () => createOwnerSecret(run.deps)
   const storeOwner = async (
@@ -61,9 +94,10 @@ const startEvolu = async () => {
   const removeOwner = async (id: OwnerId) => {
     app.rename(id, null)
     getOrThrow(await app.remove(id))
+    forgetSync(id)
   }
   const openOwner = async (id: OwnerId) => {
-    while (!isListed(id)) {
+    while (!isListedInThisTab(id)) {
       await loadOwners()
     }
     app.open(id)
@@ -71,9 +105,10 @@ const startEvolu = async () => {
   }
   return {
     app,
+    deps: run.deps,
     loadOwners,
     findOwner,
-    isListed,
+    isListedInThisTab,
     createSecret,
     storeOwner,
     nameOwner,
@@ -85,8 +120,43 @@ const startEvolu = async () => {
 let started: ReturnType<typeof startEvolu> | undefined
 const getEvolu = () => (started ??= startEvolu())
 
+let isDatabaseOpen = false
+let isRefused = false
+let runningOperations = 0
+
+const releaseRefused = () => {
+  if (isRefused && !isDatabaseOpen && runningOperations === 0) {
+    startedRun?.run.deps[Symbol.dispose]()
+    startedRun = undefined
+    started = undefined
+    isRefused = false
+  }
+}
+
+const onceEvoluAnswers = async <Answer>(operation: () => Promise<Answer>) => {
+  const { run, tabRefused } = getRun()
+  const { evoluError } = run.deps
+  runningOperations++
+  try {
+    await Promise.race([
+      tabRefused,
+      waitForAnswer(evoluError, async () => (await getEvolu()).loadOwners())
+    ])
+    return await failWithEvolu(evoluError, operation)
+  } catch (error) {
+    isRefused ||=
+      error instanceof EvoluFailure && error.type !== 'OtherBuildRunningError'
+    throw error
+  } finally {
+    runningOperations--
+    releaseRefused()
+  }
+}
+
 const inOneTabAtATime = <Answer>(operation: () => Promise<Answer>) =>
-  navigator.locks.request('faktorio-local-databases', operation)
+  navigator.locks.request('faktorio-local-databases', () =>
+    onceEvoluAnswers(operation)
+  )
 
 const removeUnfinishedOwners = async () => {
   const { loadOwners, removeOwner } = await getEvolu()
@@ -94,6 +164,20 @@ const removeUnfinishedOwners = async () => {
     if (name === null) {
       await removeOwner(id).catch(console.error)
     }
+  }
+}
+
+const storeLogos = async (oldDatabase: Database) => {
+  const [found] = oldDatabase.exec(
+    `SELECT user_id, logo_url FROM user_invoicing_detail
+     WHERE logo_url LIKE 'opfs-logo://%'`
+  )
+  for (const [userId, logoUrl] of found?.values ?? []) {
+    const file = await readLocalLogo(String(logoUrl))
+    oldDatabase.run(
+      'UPDATE user_invoicing_detail SET logo_url = ? WHERE user_id = ?',
+      [file && (await toStoredLogo(file)), userId]
+    )
   }
 }
 
@@ -105,6 +189,7 @@ const carryOverFile = async (
   const name = NonEmptyTrimmedString100.orThrow(fileName)
   const { createSecret, storeOwner, nameOwner, openOwner } = await getEvolu()
   const oldDatabase = await openMigratedDatabase(content)
+  await storeLogos(oldDatabase).catch(console.error)
   const secret = createSecret()
   const evolu = await openOwner(await storeOwner(secret))
   await carryOver(oldDatabase, evolu, oldUserId)
@@ -126,45 +211,72 @@ const openOrCarryOver = async (name: string, oldUserId: string) => {
   return carryOverFile(name, oldFile, oldUserId)
 }
 
-export const openLocalDatabase = (
-  name: string,
-  localUser: schema.UserSelectType
-) =>
-  inOneTabAtATime(async () => {
-    await removeUnfinishedOwners()
-    const evolu = await openOrCarryOver(name, localUser.id)
-    const user = { ...localUser, id: evolu.appOwner.id }
-    const database = await openMigratedDatabase()
-    const projection = await openProjection(database, evolu, user)
-    const { app, isListed } = await getEvolu()
-    const subscribeToDeletion = (onDeleted: (name: string) => void) => {
-      const tellIfDeleted = () => {
-        if (!isListed(user.id)) {
-          onDeleted(name)
-        }
+const open = async (name: string, localUser: schema.UserSelectType) => {
+  await removeUnfinishedOwners()
+  const evolu = await openOrCarryOver(name, localUser.id)
+  const user = { ...localUser, id: evolu.appOwner.id }
+  const database = await openMigratedDatabase()
+  const projection = await openProjection(database, evolu, user)
+  const { app, deps, isListedInThisTab } = await getEvolu()
+  const subscribeToDeletion = (onDeleted: (name: string) => void) => {
+    const tellIfDeleted = () => {
+      if (!isListedInThisTab(user.id)) {
+        onDeleted(name)
       }
-      tellIfDeleted()
-      return app.appOwners.subscribe(tellIfDeleted)
     }
-    return {
-      ...projection,
-      database,
-      db: drizzle(database, { schema }),
-      user,
-      subscribeToDeletion
+    tellIfDeleted()
+    return app.appOwners.subscribe(tellIfDeleted)
+  }
+  return {
+    ...projection,
+    database,
+    db: drizzle(database, { schema }),
+    user,
+    sync: openSync(evolu, deps),
+    recoveryPhrase: evolu.appOwner.mnemonic,
+    subscribeToDeletion
+  }
+}
+
+const pausesUntilEvoluForgetsRefusal = [4_000, 7_000]
+
+const retryRefused = async <Answer>(operation: () => Promise<Answer>) => {
+  for (const pause of pausesUntilEvoluForgetsRefusal) {
+    try {
+      return await operation()
+    } catch (error) {
+      const isStorageFailure =
+        error instanceof EvoluFailure && error.type === 'UnknownError'
+      if (!isStorageFailure || isDatabaseOpen) {
+        throw error
+      }
+      await new Promise((resolve) => setTimeout(resolve, pause))
     }
-  })
+  }
+  return operation()
+}
+
+export const openLocalDatabase: typeof open = (name, localUser) =>
+  retryRefused(() =>
+    inOneTabAtATime(async () => {
+      const database = await open(name, localUser)
+      isDatabaseOpen = true
+      return database
+    })
+  )
 
 export type LocalDatabase = Awaited<ReturnType<typeof openLocalDatabase>>
 
-export const listDatabases = async () => {
+const readNames = async () => {
   const { loadOwners } = await getEvolu()
   const names = compact((await loadOwners()).map(({ name }) => name))
   return uniq([...getTrackedDbFiles(), ...names])
 }
 
+export const listDatabases = () => onceEvoluAnswers(readNames)
+
 const refuseUsedName = async (name: string) => {
-  if ((await listDatabases()).includes(name)) {
+  if ((await readNames()).includes(name)) {
     throw new Error(`Databáze '${name}' již existuje.`)
   }
 }
@@ -174,6 +286,30 @@ export const createDatabase = (name: string) =>
     await refuseUsedName(name)
     const { createSecret, storeOwner } = await getEvolu()
     await storeOwner(createSecret(), NonEmptyTrimmedString100.orThrow(name))
+  })
+
+export const addSharedDatabase = (
+  name: string,
+  phrase: string,
+  relayAddress: string
+) =>
+  inOneTabAtATime(async () => {
+    await removeUnfinishedOwners()
+    await refuseUsedName(name)
+    const mnemonic = MnemonicFromString.fromUnknown(phrase)
+    if (!mnemonic.ok) {
+      throw new Error('Obnovovací fráze není platná.')
+    }
+    const secret = mnemonicToOwnerSecret(mnemonic.value)
+    const ownerId = ownerSecretToOwnerId(secret)
+    const { loadOwners, storeOwner } = await getEvolu()
+    const known = (await loadOwners()).find(({ id }) => id === ownerId)
+    if (known) {
+      throw new Error(`Tuto databázi už zde máte pod názvem '${known.name}'.`)
+    }
+    rememberRelay(ownerId, relayAddress)
+    rememberSharing(ownerId)
+    await storeOwner(secret, NonEmptyTrimmedString100.orThrow(name))
   })
 
 export const importDatabase = (file: File, oldUserId: string) =>
@@ -188,7 +324,9 @@ export const exportDatabase = async (
   name: string,
   localUser: schema.UserSelectType
 ) => {
-  const { exportAndClose } = await openLocalDatabase(name, localUser)
+  const { exportAndClose } = await retryRefused(() =>
+    inOneTabAtATime(() => open(name, localUser))
+  )
   const url = URL.createObjectURL(new Blob([exportAndClose() as BlobPart]))
   const link = document.createElement('a')
   link.href = url

@@ -1,8 +1,9 @@
-import { createId } from '@paralleldrive/cuid2'
 import { getOpfsRoot } from './local-db/initSql'
 
 const LOCAL_LOGO_PREFIX = 'opfs-logo://'
 const LOGO_DIRECTORY = 'invoice-logos'
+const longestLogoSide = 600
+const longestStoredLogo = 300_000
 
 const readFileAsDataUrl = async (file: File): Promise<string> => {
   return new Promise((resolve, reject) => {
@@ -39,23 +40,55 @@ const getLogoFileName = (logoUrl: string): string | null => {
 export const isLocalLogoUrl = (logoUrl?: string | null) =>
   Boolean(logoUrl && logoUrl.startsWith(LOCAL_LOGO_PREFIX))
 
-export const saveLogoToLocalFs = async (
-  file: File,
-  userId: string
-): Promise<string> => {
+export const readLocalLogo = async (logoUrl: string) => {
   const root = await getOpfsRoot()
   const logosDir = await root.getDirectoryHandle(LOGO_DIRECTORY, {
     create: true
   })
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
-  const fileName = `${userId}_${createId()}_${safeName}`
+  try {
+    const handle = await logosDir.getFileHandle(getLogoFileName(logoUrl) ?? '')
+    return await handle.getFile()
+  } catch (error) {
+    if ((error as DOMException).name !== 'NotFoundError') {
+      throw error
+    }
+    return null
+  }
+}
 
-  const fileHandle = await logosDir.getFileHandle(fileName, { create: true })
-  const writable = await fileHandle.createWritable()
-  await writable.write(file)
-  await writable.close()
+const drawToFit = (
+  image: HTMLImageElement,
+  type: string,
+  scale: number
+): string => {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(image.naturalWidth * scale)
+  canvas.height = Math.round(image.naturalHeight * scale)
+  canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
+  const drawn = canvas.toDataURL(type)
+  return drawn.length > longestStoredLogo
+    ? drawToFit(image, type, scale / 2)
+    : drawn
+}
 
-  return `${LOCAL_LOGO_PREFIX}${fileName}`
+export const toStoredLogo = async (file: File) => {
+  const isSvg = isSvgLogo(file.name)
+  const original = isSvg
+    ? svgTextToDataUrl(await readFileAsText(file))
+    : await readFileAsDataUrl(file)
+  if (isSvg && original.length <= longestStoredLogo) {
+    return original
+  }
+  const image = new Image()
+  image.src = original
+  await image.decode()
+  const scale =
+    longestLogoSide / Math.max(image.naturalWidth, image.naturalHeight)
+  return drawToFit(
+    image,
+    file.type === 'image/jpeg' ? file.type : 'image/png',
+    isSvg ? scale : Math.min(1, scale)
+  )
 }
 
 export const deleteLocalLogo = async (logoUrl?: string | null) => {
@@ -94,12 +127,10 @@ export const resolveLogoForDisplay = async (
     return logoUrl
   }
 
-  const root = await getOpfsRoot()
-  const logosDir = await root.getDirectoryHandle(LOGO_DIRECTORY, {
-    create: true
-  })
-  const fileHandle = await logosDir.getFileHandle(fileName)
-  const file = await fileHandle.getFile()
+  const file = await readLocalLogo(logoUrl)
+  if (!file) {
+    return null
+  }
 
   if (isSvgLogo(file.name)) {
     return svgTextToDataUrl(await readFileAsText(file))

@@ -153,7 +153,7 @@ export default defineConfig({
       filename: 'sw.js',
       strategies: 'injectManifest',
       injectManifest: {
-        globPatterns: ['**/*.{js,css,html,wasm}'],
+        globPatterns: ['**/*.{js,css,html,wasm,ttf}'],
         maximumFileSizeToCacheInBytes: 3000000
       },
       manifest: {

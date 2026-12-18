@@ -104,6 +104,158 @@ it('keeps one template when its name is saved in two places, the later one', asy
   ])
 })
 
+const account = (id: string, iban: string) => ({ id, iban })
+const saveDetails = async (
+  opened: TestDatabase,
+  details: Parameters<typeof fillInvoicingDetails>[1]
+) => {
+  await fillInvoicingDetails(opened, details)
+  await opened.saveChanges()
+}
+
+it('keeps own details changed in two places', async () => {
+  await saveDetails(await open(), {
+    bank_accounts: [account('a', 'CZ01'), account('b', 'CZ02')]
+  })
+  const [here, elsewhere] = [await open(), await open()]
+  await saveDetails(here, {
+    logo_url: 'data:image/png;base64,AAAA',
+    bank_accounts: [account('a', 'CZ01'), account('b', 'CZ99')]
+  })
+  await saveDetails(elsewhere, {
+    city: 'Kladno',
+    bank_accounts: [account('b', 'CZ02')]
+  })
+
+  expect(await (await open()).caller.invoicingDetails()).toMatchObject({
+    logo_url: 'data:image/png;base64,AAAA',
+    city: 'Kladno',
+    bankAccounts: [{ id: 'b', iban: 'CZ99', order: 0 }]
+  })
+})
+
+const accounts = (ids: string, defaultId = ids[0]) =>
+  [...ids].map((id) => ({
+    ...account(id, `CZ-${id}`),
+    swift_bic: `BIC-${id}`,
+    is_default: id === defaultId
+  }))
+const storedAccounts = async () =>
+  (await (await open()).caller.invoicingDetails())!.bankAccounts
+    .map(({ id }) => id)
+    .join('')
+
+it('does not bring back an account removed elsewhere that did not change here', async () => {
+  await saveDetails(await open(), { bank_accounts: accounts('abc') })
+  const [here, elsewhere] = [await open(), await open()]
+  await saveDetails(elsewhere, { bank_accounts: accounts('c') })
+  await fillInvoicingDetails(here, {
+    city: 'Kladno',
+    bank_accounts: accounts('bc')
+  })
+  here.database.run("UPDATE user_bank_account SET updated_at = '2030-01-01'")
+  await here.saveChanges()
+  expect(await storedAccounts()).toBe('c')
+})
+
+it('stores a value changed and changed back', async () => {
+  await saveDetails(await open(), { city: 'Praha' })
+  const opened = await open()
+  for (const city of ['Kladno', 'Praha']) {
+    await saveDetails(opened, { city })
+  }
+  expect(await (await open()).caller.invoicingDetails()).toMatchObject({
+    city: 'Praha'
+  })
+})
+
+it('keeps the details of the first device when a new one fills in its own', async () => {
+  const [first, added] = [await open(), await open()]
+  await saveDetails(first, {
+    vat_no: 'CZ12345678',
+    vat_payer: false,
+    logo_url: 'data:image/png;base64,AAAA'
+  })
+  await saveDetails(added, { city: 'Kladno', vat_no: '', logo_url: '' })
+  expect(await (await open()).caller.invoicingDetails()).toMatchObject({
+    city: 'Kladno',
+    vat_no: 'CZ12345678',
+    vat_payer: 0,
+    logo_url: 'data:image/png;base64,AAAA'
+  })
+})
+
+it('keeps the IBAN of the default account when another one is corrected', async () => {
+  await saveDetails(await open(), { bank_accounts: accounts('ab') })
+  const [here, elsewhere] = [await open(), await open()]
+  await saveDetails(elsewhere, { bank_accounts: accounts('ab', 'b') })
+  await saveDetails(here, {
+    bank_accounts: [account('a', 'CZ99'), account('b', 'CZ-b')]
+  })
+  expect(await (await open()).caller.invoicingDetails()).toMatchObject({
+    default_bank_account_id: 'b',
+    iban: 'CZ-b'
+  })
+})
+
+it('falls back to the first account when the default one was removed elsewhere', async () => {
+  await saveDetails(await open(), { bank_accounts: accounts('abcd', 'c') })
+  const [here, elsewhere] = [await open(), await open()]
+  await saveDetails(elsewhere, { bank_accounts: accounts('abcd', 'd') })
+  await saveDetails(here, { bank_accounts: accounts('cab') })
+  expect(await (await open()).caller.invoicingDetails()).toMatchObject({
+    default_bank_account_id: 'c',
+    iban: 'CZ-c',
+    swift_bic: 'BIC-c'
+  })
+})
+
+it('offers no IBAN when every account was removed elsewhere', async () => {
+  await saveDetails(await open(), { bank_accounts: accounts('ab') })
+  const [here, elsewhere] = [await open(), await open()]
+  await saveDetails(elsewhere, { bank_accounts: [] })
+  await saveDetails(here, { bank_accounts: accounts('ab', 'b') })
+  expect(await (await open()).caller.invoicingDetails()).toMatchObject({
+    default_bank_account_id: null,
+    iban: null,
+    swift_bic: null
+  })
+})
+
+it('offers an account added elsewhere while the others were removed', async () => {
+  await saveDetails(await open(), { bank_accounts: accounts('a') })
+  const [here, elsewhere] = [await open(), await open()]
+  await saveDetails(elsewhere, { bank_accounts: accounts('ab') })
+  await saveDetails(here, { bank_accounts: [] })
+  expect(await (await open()).caller.invoicingDetails()).toMatchObject({
+    default_bank_account_id: 'b',
+    iban: 'CZ-b',
+    swift_bic: 'BIC-b'
+  })
+})
+
+it('keeps an IBAN stored without a bank account', async () => {
+  const opened = await open()
+  await fillInvoicingDetails(opened, { bank_accounts: [] })
+  opened.database.run("UPDATE user_invoicing_detail SET iban = 'CZ-own'")
+  await opened.saveChanges()
+  expect(await (await open()).caller.invoicingDetails()).toMatchObject({
+    iban: 'CZ-own'
+  })
+})
+
+it('keeps a contact from one of two edits, never a mix', async () => {
+  await (await openWithContact()).saveChanges()
+  const [here, elsewhere] = [await open(), await open()]
+  here.database.run("UPDATE contact SET name = 'Beta', city = 'Praha'")
+  await here.saveChanges()
+  elsewhere.database.run("UPDATE contact SET name = 'Gama'")
+  await elsewhere.saveChanges()
+  expect(await (await open()).caller.contacts.all()).toMatchObject([
+    { name: 'Gama', city: 'Brno' }
+  ])
+})
+
 it('deletes an invoice with its items after it is opened again', async () => {
   const first = await openWithContact()
   const id = await first.caller.invoices.create(

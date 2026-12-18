@@ -1,10 +1,11 @@
-import { createQueryBuilder, sqliteFalse, sqliteTrue } from '@evolu/common'
+import { createQueryBuilder, sqliteTrue } from '@evolu/common'
 import type { invoicesTb, UserSelectType } from 'faktorio-db/schema'
 import { compact, difference, isEmpty, without, zipObject } from 'lodash-es'
 import type { Database } from 'sql.js'
 import { evoluSchema, type LocalEvolu, type Row } from './evoluSchema'
 import {
   prepareDatabase,
+  readRowsToStore,
   select,
   type StoredTable,
   storedTables
@@ -22,9 +23,10 @@ import {
   shownRows,
   type StoredInvoice
 } from './invoiceVersions'
+import { changesForRecord } from './recordChanges'
 import {
   type Change,
-  newestWrites,
+  numberOfStoredWrites,
   refuseClockSetBack,
   storeTogether
 } from './storedChanges'
@@ -59,6 +61,7 @@ export const openProjection = async (
     user
   )
   let invoices = new Map<string, StoredInvoice>()
+  let storedRows = new Map<string, Row | undefined>()
   let matchesStore = false
   const refillListeners = new Set<() => void>()
 
@@ -74,6 +77,12 @@ export const openProjection = async (
     })
     invoices = new Map(
       loadedInvoices.map((invoice) => [invoice.originalId, invoice])
+    )
+    storedRows = new Map(
+      readRowsToStore(database, otherTables).map(({ table, key, row }) => [
+        `${table}:${key}`,
+        row
+      ])
     )
     matchesStore = true
     refillListeners.forEach((onRefilled) => onRefilled())
@@ -130,7 +139,7 @@ export const openProjection = async (
                     seenInvoices.find(({ originalId }) => originalId === key) ??
                     newInvoice(key)
                 })
-              : { ...row, isDeleted: row ? sqliteFalse : sqliteTrue }
+              : changesForRecord(table, row, storedRows.get(`${table}:${key}`))
         }))
         .filter(({ values }) => !isEmpty(values))
       await storeTogether(evolu, changes)
@@ -138,6 +147,9 @@ export const openProjection = async (
         if (table === 'invoice') {
           invoices.set(key, applyChanges(storedInvoice(key), values))
         }
+      }
+      for (const { table, key, row } of changedRows) {
+        storedRows.set(`${table}:${key}`, row)
       }
       matchesStore = areSeenLatest
       return answer
@@ -211,10 +223,10 @@ export const openProjection = async (
 
   const subscribe = (onRefilled: () => void) => {
     refillListeners.add(onRefilled)
-    const ignoreStore = evolu.subscribeQuery(newestWrites(evolu))(() => {
+    const ignoreStore = evolu.subscribeQuery(numberOfStoredWrites)(() => {
       refresh().catch(console.error)
     })
-    void evolu.loadQuery(newestWrites(evolu))
+    void evolu.loadQuery(numberOfStoredWrites)
     return () => {
       refillListeners.delete(onRefilled)
       ignoreStore()

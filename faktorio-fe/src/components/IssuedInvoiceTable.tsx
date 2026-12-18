@@ -29,6 +29,7 @@ import {
 import { Link } from 'wouter'
 import { formatMoney } from '@/lib/formatMoney'
 import { IsdocDownloadButton } from '@/components/IsdocDownloadButton'
+import { ProvisionalNumber } from '@/components/ProvisionalNumber'
 
 // Define the shape of an invoice - adjust based on your actual data structure
 // This might need refinement based on the exact structure from your tRPC query
@@ -360,6 +361,7 @@ export function IssuedInvoiceTable({
                     <Link href={`/invoices/${invoice.id}/?language=cs`}>
                       {invoice.number}
                     </Link>
+                    <ProvisionalNumber invoice={invoice} />
                   </TableCell>
                   <TableCell>{invoice.client_name}</TableCell>
                   <TableCell>
@@ -516,6 +518,7 @@ export function IssuedInvoiceTable({
                     >
                       {invoice.number}
                     </Link>
+                    <ProvisionalNumber invoice={invoice} />
                     <div className="mt-1 text-sm text-fg-muted">
                       {invoice.client_name}
                     </div>

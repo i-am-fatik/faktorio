@@ -14,25 +14,14 @@ import {
 } from 'lucide-react'
 import Papa from 'papaparse'
 import { trpcClient, type RouterOutputs } from '@/lib/trpcClient'
-import { getPrimaryBankAccount } from '@/lib/getPrimaryBankAccount'
+import { downloadBlob } from '@/lib/downloadBlob'
+import { useHandOver } from '@/lib/local-db/useHandOver'
 import { snakeCase } from 'lodash-es'
 import { useState, type ReactElement } from 'react'
 import { resolveLogoForDisplay } from '@/lib/invoiceLogoStorage'
 import { toast } from 'sonner'
 
 type DownloadFormat = 'csv' | 'pdf' | 'zip'
-
-function downloadBlob(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = fileName
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  // Give the browser time to start reading the download before releasing it.
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
 export function InvoicesDownloadButton({
   invoices,
@@ -49,19 +38,32 @@ export function InvoicesDownloadButton({
 }) {
   const [generating, setGenerating] = useState<DownloadFormat | null>(null)
   const utils = trpcClient.useUtils()
+  const { loadForHandOver } = useHandOver()
 
   const generateDownload = async (format: DownloadFormat) => {
     if (generating) return
     setGenerating(format)
 
     try {
-      // Export the entire filtered result, including invoices beyond the table limit.
-      const allInvoices = await utils.invoices.listInvoices.fetch({
-        filter: search,
-        year,
-        ...(contactId ? { contactId } : {}),
-        limit: null
+      const invoicesWithItems: RouterOutputs['invoices']['getById'][] = []
+      const allInvoices = await loadForHandOver(async () => {
+        // Export the entire filtered result, including invoices beyond the table limit.
+        const listedInvoices = await utils.invoices.listInvoices.fetch({
+          filter: search,
+          year,
+          ...(contactId ? { contactId } : {}),
+          limit: null
+        })
+        if (format !== 'csv') {
+          for (const { id } of listedInvoices) {
+            invoicesWithItems.push(await utils.invoices.getById.fetch({ id }))
+          }
+        }
+        return listedInvoices
       })
+      if (!allInvoices) {
+        return
+      }
       if (allInvoices.length === 0) {
         toast.info('Žádné faktury ke stažení.')
         return
@@ -85,56 +87,29 @@ export function InvoicesDownloadButton({
         { BlobWriter, ZipWriter },
         { CzechInvoicePDF, CzechInvoicePDFPage },
         { EnglishInvoicePDF, EnglishInvoicePDFPage },
-        { default: QRCode },
-        { generateQrPaymentString, getQrPaymentAccountNumber }
+        { createPdfProps }
       ] = await Promise.all([
         import('@react-pdf/renderer'),
         import('@zip.js/zip.js'),
         import('../InvoiceDetail/CzechInvoicePDF'),
         import('../InvoiceDetail/EnglishInvoicePDF'),
-        import('qrcode'),
-        import('@/lib/qrCodeGenerator')
+        import('../InvoiceDetail/createPdfProps')
       ])
 
       const invoicingDetails = await utils.invoicingDetails.fetch()
-      const primaryBankAccount = getPrimaryBankAccount(invoicingDetails)
       const logoUrl = await resolveLogoForDisplay(invoicingDetails?.logo_url)
-      const vatPayer = invoicingDetails?.vat_payer
       const zipWriter =
         format === 'zip'
           ? new ZipWriter(new BlobWriter('application/zip'))
           : undefined
       const pages: ReactElement[] = []
 
-      for (const invoice of allInvoices) {
-        const invoiceWithItems = await utils.invoices.getById.fetch({
-          id: invoice.id
-        })
-        const invoiceTotal = invoiceWithItems.items.reduce(
-          (acc, item) => acc + (item.quantity ?? 0) * (item.unit_price ?? 0),
-          0
-        )
-        const taxTotal = invoiceWithItems.items.reduce((acc, item) => {
-          const total = (item.quantity ?? 0) * (item.unit_price ?? 0)
-          return acc + total * ((vatPayer ? (item.vat_rate ?? 0) : 0) / 100)
-        }, 0)
-        const generatedQrString = generateQrPaymentString({
-          accountNumber: getQrPaymentAccountNumber(invoiceWithItems),
-          amount: invoiceTotal + taxTotal,
-          currency: invoiceWithItems.currency,
-          variableSymbol: invoiceWithItems.number.replace('-', ''),
-          message: 'Faktura ' + invoiceWithItems.number
-        })
-        const qrPaymentString =
-          primaryBankAccount.qrcode_decoded || generatedQrString
-        const props = {
-          invoiceData: invoiceWithItems,
-          qrCodeBase64: qrPaymentString
-            ? await QRCode.toDataURL(qrPaymentString)
-            : undefined,
-          vatPayer,
+      for (const invoiceWithItems of invoicesWithItems) {
+        const props = await createPdfProps(
+          invoiceWithItems,
+          invoicingDetails,
           logoUrl
-        }
+        )
 
         if (zipWriter) {
           const PdfComponent =
@@ -149,7 +124,9 @@ export function InvoicesDownloadButton({
             invoiceWithItems.language === 'en'
               ? EnglishInvoicePDFPage
               : CzechInvoicePDFPage
-          pages.push(<PdfPage key={invoice.id} {...props} singlePage />)
+          pages.push(
+            <PdfPage key={invoiceWithItems.id} {...props} singlePage />
+          )
         }
       }
 

@@ -66,7 +66,7 @@ const itemColumns = Object.values(getTableColumns(invoiceItemsTb))
     (name) => !['id', 'invoice_id', 'created_at', 'updated_at'].includes(name)
   )
 
-const defaultsOf = (table: SQLiteTable): Row =>
+export const defaultsOf = (table: SQLiteTable): Row =>
   Object.fromEntries(
     Object.values(getTableColumns(table))
       .filter((column) =>

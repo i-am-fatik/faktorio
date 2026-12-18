@@ -1,9 +1,13 @@
-import { PDFDownloadLink } from '@react-pdf/renderer'
+import { pdf } from '@react-pdf/renderer'
 
+import { createPdfProps } from './createPdfProps'
 import { CzechInvoicePDF } from './CzechInvoicePDF'
 import { InvoiceConflict } from './InvoiceConflict'
 import { InvoicePdfPreview } from './InvoicePdfPreview'
 import { InvoiceEmailControls } from './InvoiceEmailControls'
+import { SharedNumbers } from '@/components/InvoiceNotices'
+import { IsdocDownloadButton } from '@/components/IsdocDownloadButton'
+import { ProvisionalNumber } from '@/components/ProvisionalNumber'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -12,7 +16,8 @@ import { Link, useLocation, useParams, useSearchParams } from 'wouter'
 import { useEffect, useState } from 'react'
 import { trpcClient } from '@/lib/trpcClient'
 import { EnglishInvoicePDF } from './EnglishInvoicePDF'
-import { generateIsdocXml } from '@/lib/isdoc/generateIsdocXml'
+import { downloadBlob } from '@/lib/downloadBlob'
+import { useHandOver } from '@/lib/local-db/useHandOver'
 import {
   Select,
   SelectTrigger,
@@ -38,6 +43,7 @@ import {
   Trash2,
   Eye,
   Download,
+  Loader2,
   BookmarkPlus
 } from 'lucide-react'
 import { useQRCodeBase64 } from '@/lib/useQRCodeBase64'
@@ -107,6 +113,7 @@ export const InvoiceDetailPage = () => {
   return (
     <>
       <InvoiceConflict invoiceId={invoice.id} />
+      <SharedNumbers number={invoice.number} />
       <InvoiceDetail invoice={invoice} />
     </>
   )
@@ -127,6 +134,9 @@ export const invoiceForRenderSchema = getInvoiceCreateSchema(
     path: ['bank_account']
   })
 
+const pdfIn = (language: string) =>
+  language === 'cs' ? CzechInvoicePDF : EnglishInvoicePDF
+
 export const InvoiceDetail = ({
   invoice
 }: {
@@ -137,15 +147,16 @@ export const InvoiceDetail = ({
   const [invoicingDetails] = trpcClient.invoicingDetails.useSuspenseQuery()
   const [resolvedLogoUrl, setResolvedLogoUrl] = useState<string | null>(null)
   const primaryBankAccount = getPrimaryBankAccount(invoicingDetails)
-  const pdfName = `${snakeCase(invoice.your_name ?? '')}-${invoice.number}.pdf`
   const [searchParams] = useSearchParams()
-  const language = searchParams.get('language') ?? invoice.language
+  const pickedLanguage = searchParams.get('language')
+  const language = pickedLanguage ?? invoice.language
   const [_location, navigate] = useLocation()
   const [isTemplateDialogOpen, setIsTemplateDialogOpen] = useState(false)
   const [templateName, setTemplateName] = useState('')
   const [templateDescriptions, setTemplateDescriptions] = useState<string[]>([])
   const [templateFooterNote, setTemplateFooterNote] = useState('')
   const utils = trpcClient.useUtils()
+  const { loadForHandOver, isChecking } = useHandOver()
   const saveTemplate = trpcClient.invoices.saveTemplateFromInvoice.useMutation({
     onSuccess: () => {
       void utils.invoices.listTemplates.invalidate()
@@ -189,30 +200,6 @@ export const InvoiceDetail = ({
         }))
       }
     })
-  }
-
-  const handleIsdocDownload = () => {
-    try {
-      const isVatPayer = Boolean(invoicingDetails?.vat_payer)
-      const xml = generateIsdocXml(invoice, isVatPayer)
-
-      // Create filename for download
-      const baseFileName = `${snakeCase(invoice.your_name ?? '')}-${invoice.number}`
-      const fileName = `${baseFileName}.isdoc`
-
-      // Create a blob and trigger download
-      const blob = new Blob([xml], { type: 'application/xml' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = fileName
-      document.body.appendChild(a)
-      a.click()
-      URL.revokeObjectURL(url)
-      document.body.removeChild(a)
-    } catch (error) {
-      console.error('Error downloading ISDOC:', error)
-    }
   }
 
   const invoiceTotal = invoice.items.reduce(
@@ -262,7 +249,30 @@ export const InvoiceDetail = ({
     }
   }, [invoicingDetails?.logo_url])
 
-  const PdfContent = language === 'cs' ? CzechInvoicePDF : EnglishInvoicePDF
+  const PdfContent = pdfIn(language)
+  const downloadPdf = async () => {
+    try {
+      const checkedInvoice = await loadForHandOver(() =>
+        utils.invoices.getById.fetch({ id: invoice.id })
+      )
+      if (!checkedInvoice) {
+        return
+      }
+      const details = await utils.invoicingDetails.fetch()
+      const logoUrl = await resolveLogoForDisplay(details?.logo_url).catch(
+        () => null
+      )
+      const props = await createPdfProps(checkedInvoice, details, logoUrl)
+      const CheckedPdf = pdfIn(pickedLanguage ?? checkedInvoice.language)
+      downloadBlob(
+        await pdf(<CheckedPdf {...props} />).toBlob(),
+        `${snakeCase(checkedInvoice.your_name ?? '')}-${checkedInvoice.number}.pdf`
+      )
+    } catch (error) {
+      console.error('Error generating PDF:', error)
+      toast.error('Chyba při generování PDF souboru')
+    }
+  }
   const formattedIssuedOn = djs(invoice.issued_on).format('D. M. YYYY')
   const formattedTaxableDue = djs(invoice.taxable_fulfillment_due).format(
     'D. M. YYYY'
@@ -382,6 +392,7 @@ export const InvoiceDetail = ({
               </p>
               <h1 className="text-2xl font-semibold text-foreground">
                 {invoice.number}
+                <ProvisionalNumber invoice={invoice} />
               </h1>
               <p className="text-sm text-muted-foreground">
                 Vystaveno {formattedIssuedOn} · Zdanitelné plnění{' '}
@@ -486,28 +497,24 @@ export const InvoiceDetail = ({
             Uložte si dokument nebo ho sdílejte ve formátu PDF či ISDOC.
           </p>
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-            <PDFDownloadLink
-              document={
-                <PdfContent
-                  invoiceData={invoice}
-                  qrCodeBase64={qrCodeBase64 ?? ''}
-                  vatPayer={invoicingDetails?.vat_payer}
-                  logoUrl={resolvedLogoUrl}
-                />
-              }
-              fileName={pdfName ?? ''}
-            >
-              <Button className="w-full sm:w-32">
-                <Download className="mr-2 h-4 w-4" /> PDF
-              </Button>
-            </PDFDownloadLink>
             <Button
               className="w-full sm:w-32"
-              variant="outline"
-              onClick={handleIsdocDownload}
+              disabled={isChecking}
+              onClick={downloadPdf}
+            >
+              {isChecking ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="mr-2 h-4 w-4" />
+              )}{' '}
+              PDF
+            </Button>
+            <IsdocDownloadButton
+              className="w-full sm:w-32"
+              invoiceId={invoice.id}
             >
               <Download className="mr-2 h-4 w-4" /> ISDOC
-            </Button>
+            </IsdocDownloadButton>
           </div>
         </div>
 

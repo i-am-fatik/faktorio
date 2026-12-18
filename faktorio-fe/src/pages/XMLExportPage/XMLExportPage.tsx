@@ -7,7 +7,9 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { trpcClient } from '@/lib/trpcClient'
+import { InvoiceNotices } from '@/components/InvoiceNotices'
+import { useHandOver } from '@/lib/local-db/useHandOver'
+import { trpcClient, type RouterOutputs } from '@/lib/trpcClient'
 import { AlertCircleIcon, DownloadIcon } from 'lucide-react'
 import { IssuedInvoiceTable } from '@/components/IssuedInvoiceTable'
 import {
@@ -26,6 +28,7 @@ import { generateSouhrnneHlaseniXML } from '@/lib/generateSouhrnneHlaseniXML'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { formatCzechDate } from '@/lib/utils'
 import { classifyInvoiceDestination } from '@/lib/invoiceDestination'
+import { toast } from 'sonner'
 
 // Helper function to format date as YYYY-MM-DD
 const formatDate = (date: Date) => {
@@ -96,6 +99,51 @@ const getMonthNames = (locale = 'cs-CZ') => {
 }
 const czechMonthNames = getMonthNames()
 
+const byDestination = (
+  issuedInvoices: RouterOutputs['invoices']['listInvoices']
+) => {
+  const invoicesWithoutVat = issuedInvoices.filter(
+    (invoice) => !hasIssuedVatAmounts(invoice)
+  )
+  return {
+    issuedInvoicesWithVat: issuedInvoices.filter(hasIssuedVatAmounts),
+    reverseChargeAbroadInvoices: invoicesWithoutVat.filter(
+      (invoice) => classifyInvoiceDestination(invoice) === 'eu'
+    ),
+    outsideEuInvoices: invoicesWithoutVat.filter(
+      (invoice) => classifyInvoiceDestination(invoice) === 'outside-eu'
+    )
+  }
+}
+
+const missingTaxNumber = 'Není nastaveno žádné daňové identifikační číslo.'
+
+const toSubmitterData = (
+  invoicingDetails: RouterOutputs['invoicingDetails']
+): SubmitterData => {
+  const [rawFirstName, ...rawLastNameParts] = (
+    invoicingDetails?.name ?? ''
+  ).split(' ')
+  const submitterLastName = rawLastNameParts.join(' ') || rawFirstName // Handle single names
+
+  return {
+    dic: invoicingDetails?.vat_no ?? '',
+    typ_ds: 'F', // Assuming 'F' for Fyzická osoba, adjust if needed
+    jmeno: rawFirstName,
+    prijmeni: submitterLastName,
+    naz_obce: invoicingDetails?.city ?? '',
+    ulice: invoicingDetails?.street ?? '',
+    psc: invoicingDetails?.zip ?? '',
+    stat: invoicingDetails?.country ?? 'ČESKÁ REPUBLIKA',
+    email: invoicingDetails?.main_email ?? '' // Not in SHV VetaP but part of type
+  }
+}
+
+type DataToExport = ReturnType<typeof byDestination> & {
+  receivedInvoices: ReceivedInvoice[]
+  submitterData: SubmitterData
+}
+
 export function XMLExportPage() {
   const { year: initialYear, quarter: initialQuarter } = getLastEndedQuarter()
   const [selectedYear, setSelectedYear] = useState<number>(initialYear)
@@ -104,6 +152,8 @@ export function XMLExportPage() {
     () => new Date().getMonth() + 1 // Default to current month
   )
   const [cadence, setCadence] = useState<'quarterly' | 'monthly'>('quarterly')
+  const utils = trpcClient.useUtils()
+  const { loadForHandOver, isChecking } = useHandOver()
 
   const { startDate, endDate } =
     cadence === 'quarterly'
@@ -117,29 +167,20 @@ export function XMLExportPage() {
     to: endDate,
     limit: null
   })
-  const issuedInvoicesWithVat = issuedInvoices.filter(hasIssuedVatAmounts)
-  const invoicesWithoutVat = issuedInvoices.filter(
-    (invoice) => !hasIssuedVatAmounts(invoice)
-  )
-
-  const reverseChargeAbroadInvoices = invoicesWithoutVat.filter(
-    (invoice) => classifyInvoiceDestination(invoice) === 'eu'
-  )
-  const outsideEuInvoices = invoicesWithoutVat.filter(
-    (invoice) => classifyInvoiceDestination(invoice) === 'outside-eu'
-  )
+  const shown = byDestination(issuedInvoices)
 
   // Fetch received invoices for the selected period
-  const [receivedInvoices] = trpcClient.receivedInvoices.list.useSuspenseQuery({
-    from: startDate,
-    to: endDate
-  })
+  const [shownReceivedInvoices] =
+    trpcClient.receivedInvoices.list.useSuspenseQuery({
+      from: startDate,
+      to: endDate
+    })
 
   const { regularReceivedInvoices, receivedCreditNotes } = useMemo(() => {
     const creditNotes: ReceivedInvoice[] = []
     const regular: ReceivedInvoice[] = []
 
-    receivedInvoices.forEach((invoice) => {
+    shownReceivedInvoices.forEach((invoice) => {
       const subtotal = invoice.total_without_vat ?? 0
       const totalWithVat = invoice.total_with_vat ?? 0
 
@@ -154,39 +195,55 @@ export function XMLExportPage() {
       regularReceivedInvoices: regular,
       receivedCreditNotes: creditNotes
     }
-  }, [receivedInvoices])
+  }, [shownReceivedInvoices])
 
   // Fetch submitter data
   const [invoicingDetails] = trpcClient.invoicingDetails.useSuspenseQuery()
 
-  const [rawFirstName, ...rawLastNameParts] = (
-    invoicingDetails?.name ?? ''
-  ).split(' ')
-  const submitterLastName = rawLastNameParts.join(' ') || rawFirstName // Handle single names
-
   if (!invoicingDetails?.vat_no) {
     return (
       <div className="flex items-center justify-center h-screen">
-        <div className="text-2xl font-bold">
-          Není nastaveno žádné daňové identifikační číslo.
-        </div>
+        <div className="text-2xl font-bold">{missingTaxNumber}</div>
       </div>
     )
   }
 
-  const submitterData: SubmitterData = {
-    dic: invoicingDetails.vat_no,
-    typ_ds: 'F', // Assuming 'F' for Fyzická osoba, adjust if needed
-    jmeno: rawFirstName,
-    prijmeni: submitterLastName,
-    naz_obce: invoicingDetails.city ?? '',
-    ulice: invoicingDetails.street ?? '',
-    psc: invoicingDetails?.zip ?? '',
-    stat: invoicingDetails?.country ?? 'ČESKÁ REPUBLIKA',
-    email: invoicingDetails?.main_email ?? '' // Not in SHV VetaP but part of type
+  const downloadChecked = async (download: (data: DataToExport) => void) => {
+    try {
+      const checkedInvoices = await loadForHandOver(() =>
+        utils.invoices.listInvoices.fetch({
+          from: startDate,
+          to: endDate,
+          limit: null
+        })
+      )
+      if (!checkedInvoices) {
+        return
+      }
+      const submitter = await utils.invoicingDetails.fetch()
+      if (!submitter?.vat_no) {
+        toast.error(missingTaxNumber)
+        return
+      }
+      download({
+        ...byDestination(checkedInvoices),
+        receivedInvoices: await utils.receivedInvoices.list.fetch({
+          from: startDate,
+          to: endDate
+        }),
+        submitterData: toSubmitterData(submitter)
+      })
+    } catch (error) {
+      console.error('Error generating XML:', error)
+      toast.error('Chyba při generování XML souboru')
+    }
   }
 
-  const handleDownloadKHXML = () => {
+  const handleDownloadKHXML = ({
+    issuedInvoicesWithVat,
+    receivedInvoices,
+    submitterData
+  }: DataToExport) => {
     const xmlString = generateKontrolniHlaseniXML({
       issuedInvoices: issuedInvoicesWithVat,
       receivedInvoices,
@@ -211,7 +268,13 @@ export function XMLExportPage() {
     URL.revokeObjectURL(url)
   }
 
-  const handleDownloadDanovePriznaniXML = () => {
+  const handleDownloadDanovePriznaniXML = ({
+    issuedInvoicesWithVat,
+    receivedInvoices,
+    reverseChargeAbroadInvoices,
+    outsideEuInvoices,
+    submitterData
+  }: DataToExport) => {
     const xmlString = generateDanovePriznaniXML({
       issuedInvoices: issuedInvoicesWithVat,
       receivedInvoices,
@@ -243,7 +306,10 @@ export function XMLExportPage() {
     URL.revokeObjectURL(url)
   }
 
-  const handleDownloadSHVXML = () => {
+  const handleDownloadSHVXML = ({
+    reverseChargeAbroadInvoices,
+    submitterData
+  }: DataToExport) => {
     if (cadence !== 'quarterly') {
       alert('Souhrnné hlášení (SHV) lze generovat pouze pro čtvrtletní období.')
       return
@@ -295,6 +361,7 @@ export function XMLExportPage() {
 
   return (
     <>
+      <InvoiceNotices />
       <div className="flex items-center justify-between m-4 flex-wrap gap-2">
         <h3 className="font-semibold md:block">Export XML pro finanční úřad</h3>
         <div className="flex flex-wrap items-center gap-2">
@@ -391,15 +458,18 @@ export function XMLExportPage() {
       <h4 className="text-lg font-semibold mt-4 mb-2">
         Tuzemské faktury s DPH
       </h4>
-      <IssuedInvoiceTable invoices={issuedInvoicesWithVat} isLoading={false} />
+      <IssuedInvoiceTable
+        invoices={shown.issuedInvoicesWithVat}
+        isLoading={false}
+      />
 
-      {reverseChargeAbroadInvoices.length > 0 && (
+      {shown.reverseChargeAbroadInvoices.length > 0 && (
         <div className="my-4">
           <h4 className="text-lg font-semibold mt-4 mb-2">
             Reverse charge faktury mezinárodní v rámci EU
           </h4>
           <IssuedInvoiceTable
-            invoices={reverseChargeAbroadInvoices}
+            invoices={shown.reverseChargeAbroadInvoices}
             isLoading={false}
           />
 
@@ -414,12 +484,15 @@ export function XMLExportPage() {
         </div>
       )}
 
-      {outsideEuInvoices.length > 0 && (
+      {shown.outsideEuInvoices.length > 0 && (
         <div className="my-4">
           <h4 className="text-lg font-semibold mt-4 mb-2">
             Faktury vystavené mimo EU
           </h4>
-          <IssuedInvoiceTable invoices={outsideEuInvoices} isLoading={false} />
+          <IssuedInvoiceTable
+            invoices={shown.outsideEuInvoices}
+            isLoading={false}
+          />
 
           <p className="text-sm text-muted-foreground mt-1">
             Faktury s nulovou DPH odběratelům mimo EU budou v přiznání k DPH
@@ -460,17 +533,20 @@ export function XMLExportPage() {
             zkontrolujte.
           </AlertDescription>
         </Alert>
-        <div className="flex justify-end space-x-2 flex-wrap gap-y-2">
+        <fieldset
+          disabled={isChecking}
+          className="flex justify-end space-x-2 flex-wrap gap-y-2"
+        >
           <Button
             disabled={
-              reverseChargeAbroadInvoices.length === 0 ||
+              shown.reverseChargeAbroadInvoices.length === 0 ||
               cadence !== 'quarterly'
             }
-            onClick={handleDownloadSHVXML}
+            onClick={() => downloadChecked(handleDownloadSHVXML)}
             title={
               cadence !== 'quarterly'
                 ? 'SHV je pouze čtvrtletní'
-                : reverseChargeAbroadInvoices.length === 0
+                : shown.reverseChargeAbroadInvoices.length === 0
                   ? 'Nejsou žádné EUR faktury pro SHV'
                   : undefined
             }
@@ -480,27 +556,27 @@ export function XMLExportPage() {
           </Button>
           <Button
             disabled={
-              receivedInvoices.length === 0 &&
-              issuedInvoicesWithVat.length === 0
+              shownReceivedInvoices.length === 0 &&
+              shown.issuedInvoicesWithVat.length === 0
             }
-            onClick={handleDownloadKHXML}
+            onClick={() => downloadChecked(handleDownloadKHXML)}
           >
             <DownloadIcon className="mr-2 h-4 w-4" />
             XML Kontrolní hlášení
           </Button>
           <Button
             disabled={
-              receivedInvoices.length === 0 &&
-              issuedInvoicesWithVat.length === 0 &&
-              reverseChargeAbroadInvoices.length === 0 &&
-              outsideEuInvoices.length === 0
+              shownReceivedInvoices.length === 0 &&
+              shown.issuedInvoicesWithVat.length === 0 &&
+              shown.reverseChargeAbroadInvoices.length === 0 &&
+              shown.outsideEuInvoices.length === 0
             }
-            onClick={handleDownloadDanovePriznaniXML}
+            onClick={() => downloadChecked(handleDownloadDanovePriznaniXML)}
           >
             <DownloadIcon className="mr-2 h-4 w-4" />
             XML Daňové přiznání
           </Button>
-        </div>
+        </fieldset>
       </div>
     </>
   )

@@ -156,8 +156,8 @@ const readRowToStore = (
   return { ...values, items: JSON.stringify(items) }
 }
 
-export const readAllRowsToStore = (database: Database) =>
-  storedTables.flatMap((table) =>
+export const readRowsToStore = (database: Database, tables: StoredTable[]) =>
+  tables.flatMap((table) =>
     select(
       database,
       `SELECT "${keyColumns[table]}" AS key FROM "${table}" ORDER BY rowid`
@@ -183,6 +183,17 @@ const dropTriggers = (database: Database) => {
     database.run(`DROP TRIGGER temp."${name}"`)
   }
 }
+
+const takeIbanFromDefaultAccount = (database: Database) =>
+  database.run(
+    `UPDATE user_invoicing_detail
+     SET (default_bank_account_id, iban, swift_bic) = (
+       SELECT id, iban, swift_bic FROM user_bank_account
+       ORDER BY id IS default_bank_account_id DESC, "order" LIMIT 1
+     )
+     WHERE default_bank_account_id IS NOT NULL
+       OR EXISTS (SELECT 1 FROM user_bank_account)`
+  )
 
 export const prepareDatabase = (
   database: Database,
@@ -221,6 +232,7 @@ export const prepareDatabase = (
     dropTriggers(database)
     database.run('PRAGMA foreign_keys = OFF')
     replaceRows(stored)
+    takeIbanFromDefaultAccount(database)
     database.run('PRAGMA foreign_keys = ON')
     for (const unique of uniqueIndexes) {
       refuseNewDuplicates(database, unique)

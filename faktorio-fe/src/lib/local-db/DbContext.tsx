@@ -1,5 +1,6 @@
 import React, {
   createContext,
+  useCallback,
   useContext,
   useState,
   useEffect,
@@ -8,14 +9,20 @@ import React, {
 } from 'react'
 import { createId } from '@paralleldrive/cuid2'
 import type { UserSelectType } from 'faktorio-db/schema'
+import type { createLocalRunLink } from '../createLocalCallerLink'
 import type { LocalDatabase } from './localDatabases'
+
+export type OpenDatabase = LocalDatabase & {
+  link: ReturnType<typeof createLocalRunLink>
+}
 
 interface DbContextType {
   activeDbName: string | null
-  localDatabase: LocalDatabase | null
-  localUser: UserSelectType | null
+  localDatabase: OpenDatabase | null
+  localUser: UserSelectType | null | undefined
   isLoading: boolean
   error: string | null
+  forgetError: () => void
   setActiveDatabase: (dbName: string) => Promise<boolean>
   clearActiveDatabase: () => void
   leaveDatabase: (dbName: string) => void
@@ -48,8 +55,8 @@ const loadStoredUser = async (): Promise<UserSelectType | null> => {
   if (!storedUserJson) {
     return null
   }
+  const userLocalStorageSchema = await loadUserLocalStorageSchema()
   try {
-    const userLocalStorageSchema = await loadUserLocalStorageSchema()
     const user = userLocalStorageSchema.parse(JSON.parse(storedUserJson))
     return {
       ...user,
@@ -74,10 +81,16 @@ const leaveDatabase = (dbName: string) => {
 
 export function DbProvider({ children }: DbProviderProps) {
   const [activeDbName, setActiveDbName] = useState<string | null>(null)
-  const [localDatabase, setLocalDatabase] = useState<LocalDatabase | null>(null)
-  const [localUser, setLocalUserState] = useState<UserSelectType | null>(null)
+  const [localDatabase, setLocalDatabase] = useState<OpenDatabase | null>(null)
+  const [localUser, setLocalUserState] = useState<UserSelectType | null>()
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const showOpeningError = (err: any) => {
+    const errorMessage = `Chyba při načítání databáze: ${err.message || 'Neznámá chyba'}`
+    setError(errorMessage)
+    console.error(errorMessage, err)
+  }
 
   // Initialize with previously active database and user (if any)
   useEffect(() => {
@@ -91,6 +104,7 @@ export function DbProvider({ children }: DbProviderProps) {
           await loadDatabase(storedDbName, user)
         }
       })
+      .catch(showOpeningError)
       .finally(() => setIsLoading(false))
   }, [])
 
@@ -98,6 +112,7 @@ export function DbProvider({ children }: DbProviderProps) {
     () => localDatabase?.subscribeToDeletion(leaveDatabase),
     [localDatabase]
   )
+  useEffect(() => localDatabase?.sync.start(), [localDatabase])
 
   // Load a database by name
   const loadDatabase = async (
@@ -108,20 +123,23 @@ export function DbProvider({ children }: DbProviderProps) {
     setError(null)
 
     try {
-      const { openLocalDatabase } = await import('./localDatabases')
-      setLocalDatabase(await openLocalDatabase(dbName, user))
+      const [{ openLocalDatabase }, { createLocalRunLink }] = await Promise.all(
+        [import('./localDatabases'), import('../createLocalCallerLink')]
+      )
+      const database = await openLocalDatabase(dbName, user)
+      setLocalDatabase({ ...database, link: createLocalRunLink(database) })
       setActiveDbName(dbName)
       localStorage.setItem(LOCAL_STORAGE_ACTIVE_DB_KEY, dbName)
       return true
     } catch (err: any) {
-      const errorMessage = `Chyba při načítání databáze: ${err.message || 'Neznámá chyba'}`
-      setError(errorMessage)
-      console.error(errorMessage, err)
+      showOpeningError(err)
       return false
     } finally {
       setIsLoading(false)
     }
   }
+
+  const forgetError = useCallback(() => setError(null), [])
 
   // Set active database
   const setActiveDatabase = async (dbName: string): Promise<boolean> => {
@@ -159,6 +177,7 @@ export function DbProvider({ children }: DbProviderProps) {
     localUser,
     isLoading,
     error,
+    forgetError,
     setActiveDatabase,
     clearActiveDatabase,
     leaveDatabase,

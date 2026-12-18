@@ -2,12 +2,11 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { formatMoney } from '@/lib/formatMoney'
 import { useInvoiceNotices } from '@/lib/local-db/useInvoiceNotices'
-import { groupBy, map } from 'lodash-es'
+import { filter, groupBy, map } from 'lodash-es'
 import { Link } from 'wouter'
 
 export const InvoiceNotices = () => {
-  const { localDatabase, conflicts, sharedNumbers, store, isStoring } =
-    useInvoiceNotices()
+  const { localDatabase, conflicts } = useInvoiceNotices()
   if (!localDatabase) {
     return null
   }
@@ -26,7 +25,21 @@ export const InvoiceNotices = () => {
           </AlertDescription>
         </Alert>
       ))}
-      {map(groupBy(sharedNumbers, 'number'), (invoices, number) => {
+      <SharedNumbers />
+    </div>
+  )
+}
+
+export const SharedNumbers = ({ number }: { number?: string }) => {
+  const { localDatabase, sharedNumbers, store, isStoring } = useInvoiceNotices()
+  if (!localDatabase) {
+    return null
+  }
+
+  const shown = number ? filter(sharedNumbers, { number }) : sharedNumbers
+  return (
+    <>
+      {map(groupBy(shown, 'number'), (invoices, number) => {
         const freeNumber = localDatabase.nextFreeNumber(number)
         return (
           <Alert key={number} className="border-warning-line">
@@ -53,6 +66,6 @@ export const InvoiceNotices = () => {
           </Alert>
         )
       })}
-    </div>
+    </>
   )
 }

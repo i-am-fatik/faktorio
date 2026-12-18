@@ -2,7 +2,7 @@ import { sqliteFalse } from '@evolu/common'
 import { last, partition } from 'lodash-es'
 import type { Database } from 'sql.js'
 import type { LocalEvolu } from './evoluSchema'
-import { readAllRowsToStore } from './inMemoryDatabase'
+import { readRowsToStore, storedTables } from './inMemoryDatabase'
 import { changesForRow, newInvoice } from './invoiceVersions'
 import { storeTogether } from './storedChanges'
 
@@ -12,7 +12,7 @@ export const carryOver = async (
   oldUserId?: string
 ) => {
   const [invoicingDetails, records] = partition(
-    readAllRowsToStore(oldDatabase),
+    readRowsToStore(oldDatabase, storedTables),
     ({ table }) => table === 'user_invoicing_detail'
   )
   const ownDetails =

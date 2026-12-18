@@ -1,12 +1,13 @@
 import type { StoredInvoice } from './invoiceVersions'
 import type { LocalDatabase } from './localDatabases'
 
-type SeenInvoices = { seenInvoices?: StoredInvoice[] }
+export type LocalWriteContext = {
+  seenInvoices?: StoredInvoice[]
+  composeInput?: () => Promise<unknown>
+}
 
 export const seenInvoicesContext = (
   localDatabase: LocalDatabase | null
-): { context: SeenInvoices } => ({
+): { context: LocalWriteContext } => ({
   context: { seenInvoices: localDatabase?.storedInvoices() }
 })
-
-export const readSeenInvoices = (context: SeenInvoices) => context.seenInvoices

@@ -2,6 +2,7 @@ import {
   createIdFromString,
   createQueryBuilder,
   ownerIdToOwnerIdBytes,
+  type TimestampBytes,
   timestampBytesToTimestamp
 } from '@evolu/common'
 import {
@@ -13,7 +14,31 @@ import type { StoredTable } from './inMemoryDatabase'
 
 const createQuery = createQueryBuilder(evoluSchema)
 
-export const newestWrites = ({ appOwner }: LocalEvolu) =>
+export const numberOfStoredWrites = createQuery((db) =>
+  db
+    .selectFrom('evolu_history')
+    .select(({ fn }) => fn.countAll<number>().as('count'))
+)
+
+export const numbersFirstWrittenAfter = (timestamp: TimestampBytes) =>
+  createQuery((db) =>
+    db
+      .selectFrom('evolu_history as number')
+      .innerJoin('evolu_history as original', (join) =>
+        join
+          .onRef('original.ownerId', '=', 'number.ownerId')
+          .onRef('original.table', '=', 'number.table')
+          .onRef('original.id', '=', 'number.id')
+      )
+      .where('number.table', '=', 'invoice')
+      .where('number.column', '=', 'number')
+      .where('original.column', '=', 'originalId')
+      .groupBy(['original.value', 'number.value'])
+      .having(({ fn }) => fn.min('number.timestamp'), '>', timestamp)
+      .select(['original.value as id', 'number.value as number'])
+  )
+
+const newestWrite = ({ appOwner }: LocalEvolu) =>
   createQuery((db) =>
     db
       .selectFrom('evolu_history')
@@ -24,9 +49,21 @@ export const newestWrites = ({ appOwner }: LocalEvolu) =>
   )
 
 export const findNewestWrite = async (evolu: LocalEvolu) => {
-  const [newest] = await evolu.loadQuery(newestWrites(evolu), { cache: false })
+  const [newest] = await evolu.loadQuery(newestWrite(evolu), { cache: false })
   return newest && timestampBytesToTimestamp(newest.timestamp)
 }
+
+const postponedChanges = ({ appOwner }: LocalEvolu) =>
+  createQuery((db) =>
+    db
+      .selectFrom('evolu_message_quarantine')
+      .select('timestamp')
+      .where('ownerId', '=', ownerIdToOwnerIdBytes(appOwner.id))
+      .limit(1)
+  )
+
+export const hasPostponedChanges = async (evolu: LocalEvolu) =>
+  (await evolu.loadQuery(postponedChanges(evolu), { cache: false })).length > 0
 
 export const refuseClockSetBack = async (evolu: LocalEvolu) => {
   const { millis = 0 } = (await findNewestWrite(evolu)) ?? {}
@@ -55,7 +92,15 @@ export const storeTogether = async (evolu: LocalEvolu, changes: Change[]) => {
   await Promise.all(
     mutations.map(
       ({ table, values }) =>
-        new Promise<void>((onSuccess, onError) => {
+        new Promise<void>((onSuccess, reject) => {
+          const onError = (error: unknown) => {
+            console.error(error)
+            reject(
+              new Error(
+                'Změnu se nepodařilo uložit. Uvolněte v zařízení místo, nebo zavřete všechny karty s Faktoriem, a zkuste to znovu.'
+              )
+            )
+          }
           evolu.upsert(table, values, { onSuccess, onError })
         })
     )

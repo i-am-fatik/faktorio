@@ -3,7 +3,7 @@ import { trpcClient, RouterInputs, RouterOutputs } from '@/lib/trpcClient'
 import { bankAccountInputSchema } from 'faktorio-api/src/zodDbSchemas'
 import { FkButton } from '@/components/FkButton'
 import { toast } from 'sonner'
-import { ChangeEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import { ChangeEvent, useCallback, useEffect, useRef, useState } from 'react'
 import {
   CompanyRegistry,
   fetchCompanyFromRegistry,
@@ -18,6 +18,7 @@ import {
   Control,
   Controller
 } from 'react-hook-form'
+import { createId } from '@paralleldrive/cuid2'
 import { zodResolver } from '@/lib/zodResolver'
 import { z } from 'zod/v4'
 import { Input } from '@/components/ui/input'
@@ -25,13 +26,16 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import jsQR from 'jsqr-es6'
+import { cloneDeep, get, isEqual, isUndefined, omitBy, pickBy } from 'lodash-es'
+import { mergeBankAccounts } from '@/lib/mergeBankAccounts'
+import type { LocalWriteContext } from '@/lib/local-db/seenInvoices'
 import { useQRCodeBase64 } from '@/lib/useQRCodeBase64'
 import { useAuth } from '@/lib/AuthContext'
 import {
   deleteLocalLogo,
   isLocalLogoUrl,
   resolveLogoForDisplay,
-  saveLogoToLocalFs
+  toStoredLogo
 } from '@/lib/invoiceLogoStorage'
 
 const bankAccountFormSchema = bankAccountInputSchema.extend({
@@ -83,7 +87,7 @@ const toBoolean = (value: unknown): boolean => {
 }
 
 const createEmptyBankAccount = (order: number): BankAccountFormValues => ({
-  id: undefined,
+  id: createId(),
   label: '',
   bank_account: '',
   iban: '',
@@ -130,6 +134,30 @@ const ensureConsistentBankAccounts = (
   }))
 }
 
+const toFormValues = (
+  details: RouterOutputs['invoicingDetails']
+): InvoicingDetailsFormSchema => ({
+  registration_no: details?.registration_no ?? '',
+  name: details?.name ?? '',
+  vat_no: details?.vat_no ?? '',
+  street: details?.street ?? '',
+  street2: details?.street2 ?? '',
+  city: details?.city ?? '',
+  zip: details?.zip ?? '',
+  country: details?.country || 'Česká Republika',
+  main_email: details?.main_email ?? '',
+  phone_number: details?.phone_number ?? '',
+  web_url: details?.web_url ?? '',
+  logo_url: details?.logo_url ?? '',
+  vat_payer: Boolean(details?.vat_payer ?? true),
+  language: 'cs',
+  bank_accounts: details?.bankAccounts.length
+    ? ensureConsistentBankAccounts(
+        details.bankAccounts.map(mapAccountFromServer)
+      )
+    : [createEmptyBankAccount(0)]
+})
+
 const hasBankAccountContent = (account: BankAccountFormValues): boolean => {
   return (
     Boolean(account.label && account.label.trim()) ||
@@ -170,6 +198,13 @@ const prepareAccountsForSubmit = (
     order: index
   }))
 }
+
+const toPayload = (
+  values: InvoicingDetailsFormSchema
+): RouterInputs['upsertInvoicingDetails'] => ({
+  ...values,
+  bank_accounts: prepareAccountsForSubmit(values.bank_accounts)
+})
 
 type BarcodeDetectorResult = {
   rawValue?: string
@@ -438,48 +473,19 @@ const BankAccountCard = ({
 export const UserInvoicingDetails = () => {
   const { user } = useAuth()
   const [data, { refetch }] = trpcClient.invoicingDetails.useSuspenseQuery()
-  const upsert = trpcClient.upsertInvoicingDetails.useMutation()
+  const writeContext = useRef<LocalWriteContext>({})
+  const upsert = trpcClient.upsertInvoicingDetails.useMutation({
+    trpc: { context: writeContext.current }
+  })
   const uploadInvoiceLogo = trpcClient.uploadInvoiceLogo.useMutation()
   const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null)
 
   const [isLoadingRegistry, setIsLoadingRegistry] = useState(false)
   const [registrySource, setRegistrySource] = useState<CompanyRegistry>('ares')
 
-  const accountsFromServer = useMemo(() => {
-    const accounts = data?.bankAccounts ?? []
-    if (!accounts.length) {
-      return []
-    }
-
-    return ensureConsistentBankAccounts(
-      accounts.map((account) => mapAccountFromServer(account))
-    )
-  }, [data])
-
-  const defaultBankAccounts =
-    accountsFromServer.length > 0
-      ? accountsFromServer
-      : [createEmptyBankAccount(0)]
-
   const form = useForm<InvoicingDetailsFormSchema>({
     resolver: zodResolver(invoicingDetailsFormSchema),
-    defaultValues: {
-      registration_no: data?.registration_no ?? '',
-      name: data?.name ?? '',
-      vat_no: data?.vat_no ?? '',
-      street: data?.street ?? '',
-      street2: data?.street2 ?? '',
-      city: data?.city ?? '',
-      zip: data?.zip ?? '',
-      country: data?.country || 'Česká Republika',
-      main_email: data?.main_email ?? '',
-      phone_number: data?.phone_number ?? '',
-      web_url: data?.web_url ?? '',
-      logo_url: data?.logo_url ?? '',
-      vat_payer: Boolean(data?.vat_payer ?? true),
-      language: 'cs',
-      bank_accounts: defaultBankAccounts
-    }
+    defaultValues: toFormValues(data)
   })
 
   const { fields, replace } = useFieldArray({
@@ -488,35 +494,49 @@ export const UserInvoicingDetails = () => {
   })
 
   const isDirty = form.formState.isDirty
-  useEffect(() => {
-    if (isDirty) {
-      return
-    }
-    const preparedAccounts =
-      accountsFromServer.length > 0
-        ? accountsFromServer
-        : [createEmptyBankAccount(0)]
-
-    form.reset({
-      registration_no: data?.registration_no ?? '',
-      name: data?.name ?? '',
-      vat_no: data?.vat_no ?? '',
-      street: data?.street ?? '',
-      street2: data?.street2 ?? '',
-      city: data?.city ?? '',
-      zip: data?.zip ?? '',
-      country: data?.country || 'Česká Republika',
-      main_email: data?.main_email ?? '',
-      phone_number: data?.phone_number ?? '',
-      web_url: data?.web_url ?? '',
-      logo_url: data?.logo_url ?? '',
-      vat_payer: Boolean(data?.vat_payer ?? true),
-      language: 'cs',
-      bank_accounts: preparedAccounts
-    })
-
-    replace(preparedAccounts)
-  }, [accountsFromServer, data, form, isDirty, replace])
+  const loadedValues = useRef(form.getValues())
+  const filledFromRegistry = useRef<string[]>([])
+  const findTyped = useCallback(
+    (
+      values: InvoicingDetailsFormSchema,
+      loaded: InvoicingDetailsFormSchema,
+      stored: InvoicingDetailsFormSchema
+    ) => {
+      const typed: Partial<InvoicingDetailsFormSchema> = pickBy(
+        values,
+        (value, field) =>
+          filledFromRegistry.current.includes(field) ||
+          !isEqual(value, get(loaded, field))
+      )
+      if (typed.bank_accounts) {
+        typed.bank_accounts = ensureConsistentBankAccounts(
+          mergeBankAccounts(
+            typed.bank_accounts,
+            loaded.bank_accounts,
+            stored.bank_accounts.filter(hasBankAccountContent)
+          )
+        )
+      }
+      return typed
+    },
+    []
+  )
+  const showStored = useCallback(
+    (details: RouterOutputs['invoicingDetails']) => {
+      const stored = toFormValues(details)
+      const typed = findTyped(form.getValues(), loadedValues.current, stored)
+      loadedValues.current = stored
+      form.reset(stored)
+      replace(typed.bank_accounts ?? stored.bank_accounts)
+      for (const [field, value] of Object.entries(typed)) {
+        form.setValue(field as keyof typeof stored, value, {
+          shouldDirty: true
+        })
+      }
+    },
+    [findTyped, form, replace]
+  )
+  useEffect(() => showStored(data), [data, showStored])
 
   const updateAccounts = useCallback(
     (next: BankAccountFormValues[]) => {
@@ -605,6 +625,9 @@ export const UserInvoicingDetails = () => {
         normalizedRegistrationNo
       )
       handleCompanyDataFetched(registryData)
+      filledFromRegistry.current = Object.keys(
+        omitBy(registryData, isUndefined)
+      )
       toast.success(
         `Údaje z ${registryLabels[registrySource]} byly úspěšně načteny`
       )
@@ -618,15 +641,28 @@ export const UserInvoicingDetails = () => {
     }
   }
 
-  const handleSubmit = async (values: InvoicingDetailsFormSchema) => {
-    const accounts = prepareAccountsForSubmit(values.bank_accounts)
-    const payload: RouterInputs['upsertInvoicingDetails'] = {
-      ...values,
-      bank_accounts: accounts
+  const showNewestStored = async () => {
+    const { data: stored } = await refetch()
+    showStored(stored ?? null)
+  }
+
+  const handleSubmit = async () => {
+    const clickedValues = cloneDeep(form.getValues())
+    const loaded = loadedValues.current
+    let submittedValues = clickedValues
+    writeContext.current.composeInput = async () => {
+      await showNewestStored()
+      const stored = loadedValues.current
+      submittedValues = {
+        ...stored,
+        ...findTyped(clickedValues, loaded, stored)
+      }
+      return toPayload(submittedValues)
     }
-    await upsert.mutateAsync(payload)
-    await refetch()
-    form.reset(values)
+    await upsert.mutateAsync(toPayload(clickedValues))
+    loadedValues.current = submittedValues
+    filledFromRegistry.current = []
+    await showNewestStored()
     toast.success('Údaje byly úspěšně uloženy')
   }
 
@@ -707,7 +743,7 @@ export const UserInvoicingDetails = () => {
 
         let nextLogoUrl: string
         if (isLocalUser && user?.id) {
-          nextLogoUrl = await saveLogoToLocalFs(file, user.id)
+          nextLogoUrl = await toStoredLogo(file)
         } else {
           const base64Data = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader()

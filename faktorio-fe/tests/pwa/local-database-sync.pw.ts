@@ -1,0 +1,596 @@
+import {
+  type Browser,
+  expect as playwrightExpect,
+  type Page,
+  test
+} from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import { connect, createServer, type Socket } from 'node:net'
+import type { PreviewServer } from 'vite'
+import {
+  findFreePort,
+  openTestRelay
+} from '../../src/lib/local-db/openTestRelay'
+import {
+  client,
+  createInvoice,
+  createOldDatabase,
+  exportDatabase,
+  leaveOldDatabase,
+  noisePicture,
+  openForm,
+  origin,
+  savePrice,
+  serveFrontend,
+  stayOnDevice
+} from './localDatabasePages'
+
+const expect = playwrightExpect.configure({ timeout: 15_000 })
+
+let server: PreviewServer
+let relay: Awaited<ReturnType<typeof openTestRelay>>
+
+const wordsOf = (text: string) => text.toLowerCase().replace(/[^a-z]+/g, ' ')
+
+const openDevice = async (browser: Browser) => {
+  const context = await browser.newContext()
+  const written: string[] = await stayOnDevice(context)
+  const page = await context.newPage()
+  page.on('console', (message) => written.push(message.text()))
+  page.on('request', (request) => written.push(request.url()))
+  const readWritten = async () =>
+    [
+      ...written,
+      page.url(),
+      await page.evaluate(() =>
+        JSON.stringify([{ ...localStorage }, { ...sessionStorage }])
+      )
+    ].join('\n')
+  return { page, readWritten }
+}
+
+const invoice = (page: Page, number: string) =>
+  page.getByRole('link', { name: number }).first()
+
+const provisional = (page: Page) =>
+  page.getByText('prozatímní').filter({ visible: true })
+
+const lastSyncedWriteTime = (page: Page) =>
+  page.evaluate(() => {
+    const [, timestamp = '0'] =
+      Object.entries(localStorage).find(([key]) =>
+        key.startsWith('faktorio_last_synced_write_')
+      ) ?? []
+    return parseInt(timestamp.slice(0, 12), 16)
+  })
+
+const syncChange = async (page: Page, change: () => Promise<unknown>) => {
+  const startedAt = Date.now()
+  await change()
+  await expect
+    .poll(() => lastSyncedWriteTime(page))
+    .toBeGreaterThanOrEqual(startedAt)
+}
+
+const readSharedRows = async (page: Page) => {
+  const database = await exportDatabase(page)
+  const tables = database
+    .exec("SELECT name FROM sqlite_master WHERE type = 'table'")[0]
+    .values.flat()
+    .filter((table) => table !== 'users')
+  return tables.flatMap((table) =>
+    database
+      .exec(`SELECT '${table}', * FROM "${table}"`)
+      .flatMap(({ values }) => values.map((row) => JSON.stringify(row)))
+      .sort()
+  )
+}
+
+const shareDatabase = async (page: Page, address: string = relay.url) => {
+  await page.goto(`${origin}/local-dbs`)
+  await page
+    .getByRole('textbox', { name: 'Adresa synchronizačního serveru' })
+    .first()
+    .fill(address)
+  await page.getByRole('button', { name: 'Zapnout synchronizaci' }).click()
+  await page.getByRole('button', { name: 'Zobrazit obnovovací frázi' }).click()
+  return page.getByTestId('recovery-phrase').innerText()
+}
+
+const addSharedDatabase = async (
+  page: Page,
+  name: string,
+  phrase: string,
+  address: string = relay.url
+) => {
+  await page.goto(`${origin}/local-dbs`)
+  await page.getByLabel('Název v tomto zařízení').fill(name)
+  await page.getByLabel('Obnovovací fráze').fill(phrase)
+  await page
+    .getByRole('textbox', { name: 'Adresa synchronizačního serveru' })
+    .last()
+    .fill(address)
+  await page.getByRole('button', { name: 'Přidat databázi' }).click()
+}
+
+const openSharedDatabase = async (page: Page, phrase: string) => {
+  await addSharedDatabase(page, 'druhe', phrase)
+  await expect(page.getByText('byla úspěšně vytvořena')).toBeVisible()
+  await page.getByRole('button', { name: 'Načíst' }).click()
+  await expect(page.getByText('Aktivní databáze:')).toBeVisible()
+}
+
+test.beforeAll(async () => {
+  server = await serveFrontend()
+})
+test.describe.configure({ timeout: 60_000 })
+test.afterAll(() => server.close())
+test.beforeEach(async () => {
+  relay = await openTestRelay(await findFreePort())
+})
+test.afterEach(() => relay.stop())
+
+test('shows the records of a database added with its phrase', async ({
+  browser
+}) => {
+  const [first, second] = [await openDevice(browser), await openDevice(browser)]
+  await leaveOldDatabase(first.page, await createOldDatabase(['2026-001']))
+  const phrase = await shareDatabase(first.page)
+  await openSharedDatabase(second.page, ` ${phrase.toUpperCase()} `)
+  await second.page.goto(`${origin}/contacts`)
+  await expect(
+    second.page.getByRole('link', { name: client, exact: true })
+  ).toBeVisible()
+  await second.page.goto(`${origin}/invoices`)
+  await expect(invoice(second.page, '2026-001')).toBeVisible()
+
+  await createInvoice(first.page, '2026-002')
+  await expect(invoice(second.page, '2026-002')).toBeVisible()
+  await createInvoice(second.page, '2026-003')
+  await first.page.goto(`${origin}/invoices`)
+  await expect(invoice(first.page, '2026-003')).toBeVisible()
+
+  expect(await readSharedRows(second.page)).toEqual(
+    await readSharedRows(first.page)
+  )
+
+  for (const { page, readWritten } of [first, second]) {
+    expect(wordsOf(await readWritten())).not.toContain(phrase)
+    await page.context().close()
+  }
+  expect(wordsOf(relay.readStored())).not.toContain(phrase)
+})
+
+test('offers the relay of the application in both forms', async ({
+  browser
+}) => {
+  const { page } = await openDevice(browser)
+  await leaveOldDatabase(page, await createOldDatabase())
+  await page.goto(`${origin}/local-dbs`)
+  const addresses = page.getByRole('textbox', {
+    name: 'Adresa synchronizačního serveru'
+  })
+  await expect(addresses).toHaveCount(2)
+  for (const address of await addresses.all()) {
+    await expect(address).toHaveValue('wss://evolu.agora.gripe')
+  }
+
+  await shareDatabase(page)
+  await page.reload()
+  await expect(addresses.first()).toHaveValue(relay.url)
+  await page.context().close()
+})
+
+test('refuses a wrong phrase and a database that is already there', async ({
+  browser
+}) => {
+  const { page } = await openDevice(browser)
+  await leaveOldDatabase(page, await createOldDatabase())
+  await addSharedDatabase(page, 'druhe', 'abandon abandon abandon')
+  await expect(page.getByText('Obnovovací fráze není platná')).toBeVisible()
+
+  const phrase = await shareDatabase(page)
+  await addSharedDatabase(page, 'druhe', phrase)
+  await expect(page.getByText("pod názvem 'firma.sqlite'")).toBeVisible()
+  await expect(page.getByText('druhe.sqlite')).toBeHidden()
+})
+
+test('says whether the device is synced', async ({ browser }) => {
+  const port = await findFreePort()
+  const { page } = await openDevice(browser)
+  await leaveOldDatabase(page, await createOldDatabase())
+  const status = page.getByRole('status')
+  const restartRelay = async (...refusal: [(() => boolean)?]) => {
+    await relay.stop()
+    await expect(status).toHaveText('Server nedostupný')
+    relay = await openTestRelay(Number(new URL(relay.url).port), ...refusal)
+  }
+  await page.goto(`${origin}/local-dbs`)
+  await expect(page.getByText('Aktivní databáze:')).toBeVisible()
+  await expect(status).toBeHidden()
+
+  const silentServer = createServer().listen(port)
+  await shareDatabase(page, `ws://localhost:${port}`)
+  await expect(status).toHaveText('Synchronizuji')
+  await page.getByRole('button', { name: 'Vypnout synchronizaci' }).click()
+  await expect(status).toBeHidden()
+  silentServer.close()
+
+  await shareDatabase(page)
+  await expect(status).toHaveText('Synchronizováno')
+  await restartRelay()
+  await expect(status).toHaveText('Synchronizováno', { timeout: 30_000 })
+  await restartRelay(() => false)
+  await expect(status).toHaveText('Synchronizace selhala', { timeout: 30_000 })
+})
+
+test('marks a number as provisional until the device syncs', async ({
+  browser
+}) => {
+  const [first, second] = [await openDevice(browser), await openDevice(browser)]
+  const { page } = first
+  const mark = provisional(page)
+  await leaveOldDatabase(page, await createOldDatabase())
+  const phrase = await shareDatabase(page)
+  await openSharedDatabase(second.page, phrase)
+  await createInvoice(page, '2026-001')
+  await syncChange(page, () => createInvoice(page, '2026-002'))
+
+  await relay.stop()
+  await expect(page.getByRole('status')).toHaveText('Server nedostupný')
+  await createInvoice(page, '2026-003')
+  await expect(mark).toHaveCount(1)
+  await page.goto(`${origin}/invoices`)
+  await expect(invoice(page, '2026-001')).toBeVisible()
+  await expect(mark).toHaveCount(1)
+
+  await openForm(page, '2026-002')
+  await page.getByLabel('Číslo faktury').fill('2026-004')
+  await savePrice(page, '2000')
+  await page.goto(`${origin}/invoices`)
+  await expect(mark).toHaveCount(2)
+  await openForm(page, '2026-001')
+  await savePrice(page, '2000')
+  await page.goto(`${origin}/invoices`)
+  await expect(mark).toHaveCount(2)
+
+  relay = await openTestRelay(Number(new URL(relay.url).port))
+  await expect(page.getByRole('status')).toHaveText('Synchronizováno', {
+    timeout: 30_000
+  })
+  await expect(mark).toHaveCount(0)
+  await second.page.goto(`${origin}/invoices`)
+  await expect(invoice(second.page, '2026-003')).toBeVisible({
+    timeout: 30_000
+  })
+})
+
+const openGateToRelay = async () => {
+  const port = await findFreePort()
+  const relayPort = Number(new URL(relay.url).port)
+  const paths: [fromRelay: Socket, toDevice: Socket][] = []
+  let isHeld = false
+  const gate = createServer((device) => {
+    const fromRelay = connect(relayPort, 'localhost')
+    for (const socket of [device, fromRelay]) {
+      socket.on('error', () => socket.destroy())
+    }
+    device.pipe(fromRelay)
+    if (!isHeld) {
+      fromRelay.pipe(device)
+    }
+    paths.push([fromRelay, device])
+  }).listen(port)
+  return {
+    url: `ws://localhost:${port}`,
+    hold: () => {
+      isHeld = true
+      paths.forEach(([fromRelay, device]) => fromRelay.unpipe(device))
+    },
+    release: () => {
+      isHeld = false
+      paths.forEach(([fromRelay, device]) => fromRelay.pipe(device))
+    },
+    close: () => {
+      gate.close()
+      paths.flat().forEach((socket) => socket.destroy())
+    }
+  }
+}
+
+const openSharingDevices = async (browser: Browser) => {
+  const gate = await openGateToRelay()
+  const [{ page: first }, { page: second }] = [
+    await openDevice(browser),
+    await openDevice(browser)
+  ]
+  await leaveOldDatabase(first, await createOldDatabase())
+  await openSharedDatabase(second, await shareDatabase(first, gate.url))
+  await second.goto(`${origin}/contacts`)
+  await expect(
+    second.getByRole('link', { name: client, exact: true })
+  ).toBeVisible()
+  const downloads: string[] = []
+  first.on('download', (file) => downloads.push(file.suggestedFilename()))
+  return { first, second, gate, downloads }
+}
+
+const button = (page: Page, name: string) =>
+  page.getByRole('button', { name, exact: true })
+
+const download = async (page: Page, name: string) => {
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    button(page, name).click()
+  ])
+  return readFile(await file.path(), 'utf8')
+}
+
+const downloadAll = async (page: Page, format: string) => {
+  await button(page, 'Stáhnout').click()
+  await page.getByRole('menuitem', { name: format, exact: true }).click()
+}
+
+test('hands over an invoice as another device has just saved it', async ({
+  browser
+}) => {
+  const { first, second, gate, downloads } = await openSharingDevices(browser)
+  await createInvoice(first, '2026-001')
+  await download(first, 'PDF')
+  expect(downloads).toEqual(['jan_novak-2026-001.pdf'])
+
+  await openForm(second, '2026-001')
+  gate.hold()
+  await syncChange(second, () => savePrice(second, '2000'))
+  const isdoc = download(first, 'ISDOC')
+  await expect(button(first, 'Stahování...')).toBeVisible()
+  gate.release()
+  expect(await isdoc).toContain('<UnitPrice>2000')
+  expect(await isdoc).toContain('<VATApplicable>true')
+
+  await second.goto(`${origin}/my-details`)
+  await second.getByRole('checkbox', { name: 'Plátce DPH' }).click()
+  gate.hold()
+  await syncChange(second, () => button(second, 'Uložit').click())
+  const withoutVat = download(first, 'ISDOC')
+  await expect(button(first, 'Stahování...')).toBeVisible()
+  gate.release()
+  expect(await withoutVat).not.toContain('<VATApplicable>true')
+  gate.close()
+})
+
+test('stops when the number is used on another device', async ({ browser }) => {
+  const { first, second, gate, downloads } = await openSharingDevices(browser)
+  gate.hold()
+  await syncChange(second, () => createInvoice(second, '2026-001'))
+  await createInvoice(first, '2026-001')
+  await button(first, 'PDF').click()
+  await expect(button(first, 'PDF')).toBeDisabled()
+  gate.release()
+
+  await expect(first.getByText('Nejdřív jednu z nich')).toBeVisible()
+  const renumber = button(first, 'Přečíslovat na 2026-002').first()
+  await expect(renumber).toBeInViewport()
+  await button(first, 'ISDOC').click()
+  await expect(first.getByText('Nejdřív jednu z nich')).toHaveCount(2)
+  expect(downloads).toEqual([])
+
+  await renumber.click()
+  await expect(renumber).toBeHidden()
+  await download(first, 'PDF')
+  gate.close()
+})
+
+test('stops when the invoice was edited on another device', async ({
+  browser
+}) => {
+  const { first, second, gate, downloads } = await openSharingDevices(browser)
+  await createInvoice(first, '2026-002')
+  await createInvoice(first, '2026-001')
+  await openForm(second, '2026-001')
+  gate.hold()
+  await syncChange(second, () => savePrice(second, '3000'))
+  await openForm(first, '2026-001')
+  await savePrice(first, '2000')
+  await button(first, 'PDF').click()
+  await expect(button(first, 'PDF')).toBeDisabled()
+  gate.release()
+
+  const stopped = first.getByText('Nejdřív vyberte platnou')
+  await expect(stopped).toBeVisible()
+  await first.goto(`${origin}/invoices`)
+  await first.getByPlaceholder('Hledat faktury').fill('2026-002')
+  await expect(first.getByRole('link', { name: '2026-001' })).toHaveCount(1)
+  await downloadAll(first, 'CSV')
+  await expect(stopped).toBeVisible()
+  expect(downloads).toEqual([])
+  await first.getByRole('link', { name: 'Porovnat verze' }).click()
+  const pick = button(first, 'Platí verze 2')
+  await expect(pick).toBeInViewport()
+  await pick.click()
+  await expect(pick).toBeHidden()
+  await download(first, 'PDF')
+  gate.close()
+})
+
+const openExportOfLastMonth = async (page: Page) => {
+  const lastMonth = new Date()
+  lastMonth.setDate(0)
+  const quarter = Math.floor(lastMonth.getMonth() / 3) + 1
+  await page.goto(`${origin}/xml-export`)
+  for (const [filter, value] of [
+    ['Rok', String(lastMonth.getFullYear())],
+    ['Kvartál', `Q${quarter}`]
+  ]) {
+    await page.getByRole('combobox', { name: filter }).click()
+    await page.getByRole('option', { name: value }).click()
+  }
+}
+
+const saveTaxNumber = async (page: Page, taxNumber: string) => {
+  await page.goto(`${origin}/my-details`)
+  await page.getByLabel('DIČ').fill(taxNumber)
+  await syncChange(page, () => button(page, 'Uložit').click())
+}
+
+test('checks the invoices before the tax XML and the bulk download', async ({
+  browser
+}) => {
+  const { first, second, gate, downloads } = await openSharingDevices(browser)
+  await createInvoice(first, '2026-001')
+  await second.goto(`${origin}/invoices`)
+  await expect(invoice(second, '2026-001')).toBeVisible()
+  await openExportOfLastMonth(first)
+  await expect(invoice(first, '2026-001')).toBeVisible()
+  gate.hold()
+  await createInvoice(second, '2026-002')
+  await saveTaxNumber(second, 'CZ87654321')
+  const taxReturn = download(first, 'XML Daňové přiznání')
+  await expect(button(first, 'XML Daňové přiznání')).toBeDisabled()
+  gate.release()
+  expect(await taxReturn).toContain('obrat23="2000"')
+  expect(await taxReturn).toContain('dic="87654321"')
+
+  gate.hold()
+  await syncChange(second, () => createInvoice(second, '2026-003'))
+  await createInvoice(first, '2026-003')
+  await first.goto(`${origin}/invoices`)
+  await downloadAll(first, 'CSV')
+  await expect(button(first, 'Generuji...')).toBeDisabled()
+  gate.release()
+  const stopped = first.getByText('Nejdřív jednu z nich')
+  await expect(stopped).toBeVisible()
+
+  await openExportOfLastMonth(first)
+  await button(first, 'XML Kontrolní hlášení').click()
+  await expect(stopped).toBeVisible()
+  expect(downloads).toHaveLength(1)
+  await button(first, 'Přečíslovat na 2026-004').first().click()
+  await expect(button(first, 'Přečíslovat na 2026-004')).toHaveCount(0)
+  await download(first, 'XML Kontrolní hlášení')
+
+  await first.goto(`${origin}/invoices`)
+  const [archive] = await Promise.all([
+    first.waitForEvent('download'),
+    downloadAll(first, 'ZIP')
+  ])
+  const content = await readFile(await archive.path(), 'latin1')
+  for (const number of ['001', '002', '003', '004']) {
+    expect(content).toContain(`jan_novak-2026-${number}.pdf`)
+  }
+
+  await openExportOfLastMonth(first)
+  downloads.length = 0
+  gate.hold()
+  await saveTaxNumber(second, '')
+  await button(first, 'XML Kontrolní hlášení').click()
+  gate.release()
+  await expect(button(first, 'XML Kontrolní hlášení')).toHaveCount(0)
+  await expect(
+    first.getByText('Není nastaveno žádné daňové').first()
+  ).toBeVisible()
+  expect(downloads).toEqual([])
+  gate.close()
+})
+
+test('hands over without a finished sync only when the user agrees', async ({
+  browser
+}) => {
+  const { first, gate, downloads } = await openSharingDevices(browser)
+  await createInvoice(first, '2026-001')
+  const refuseWarning = async () => {
+    await expect(button(first, 'PDF')).toBeEnabled()
+    const asked = first.waitForEvent('dialog')
+    const pressed = button(first, 'PDF').click()
+    const warning = await asked
+    expect(warning.message()).toContain('může být použité na jiném')
+    await warning.dismiss()
+    await pressed
+    await expect(button(first, 'PDF')).toBeEnabled()
+    expect(downloads).toEqual([])
+  }
+
+  gate.hold()
+  await refuseWarning()
+  gate.close()
+  await expect(first.getByRole('status')).toHaveText('Server nedostupný')
+  await refuseWarning()
+
+  first.once('dialog', (warning) => warning.accept())
+  await download(first, 'PDF')
+  expect(downloads).toEqual(['jan_novak-2026-001.pdf'])
+
+  downloads.length = 0
+  const invoiceUrl = first.url()
+  await first.goto(`${origin}/local-dbs`)
+  await button(first, 'Vypnout synchronizaci').click()
+  await first.goto(invoiceUrl)
+  await refuseWarning()
+  await createInvoice(first, '2026-002')
+  await expect(provisional(first)).toHaveCount(1)
+})
+
+test('counts a database added with a phrase as shared before its first sync', async ({
+  browser
+}) => {
+  const { page: first } = await openDevice(browser)
+  await leaveOldDatabase(first, await createOldDatabase())
+  const phrase = await shareDatabase(first)
+  const { page: second } = await openDevice(browser)
+  const unreachable = `ws://localhost:${await findFreePort()}`
+  await addSharedDatabase(second, 'druhe', phrase, unreachable)
+  await button(second, 'Načíst').click()
+  await button(second, 'Vypnout synchronizaci').click()
+
+  await second.goto(`${origin}/my-details`)
+  for (const [label, value] of [
+    ['IČO', '12345678'],
+    ['Jméno', 'Jan Novák'],
+    ['Ulice', 'Dlouhá 1'],
+    ['Město', 'Praha'],
+    ['Poštovní směrovací číslo', '11000']
+  ]) {
+    await second.getByLabel(label, { exact: true }).fill(value)
+  }
+  await button(second, 'Uložit').click()
+  await expect(second.getByText('Údaje byly úspěšně uloženy')).toBeVisible()
+  await second.goto(`${origin}/contacts/new`)
+  await second.getByLabel('Jméno').fill(client)
+  await button(second, 'Přidat kontakt').click()
+  await second.waitForURL(`${origin}/contacts`)
+  await createInvoice(second, '2026-001')
+  await expect(provisional(second)).toHaveCount(1)
+})
+
+test('puts a logo uploaded on one device on the invoices of another', async ({
+  browser
+}) => {
+  const { first, second, gate } = await openSharingDevices(browser)
+  await second.goto(`${origin}/my-details`)
+  const picture = await noisePicture(second, 3000, 1000)
+  await second.getByLabel('Nahrát logo na fakturu').setInputFiles({
+    name: 'logo.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(picture, 'base64')
+  })
+  await expect(second.getByText('Logo bylo úspěšně nahráno')).toBeVisible()
+  await createInvoice(first, '2026-001')
+  expect(await download(first, 'PDF')).not.toContain('/Subtype /Image')
+
+  gate.hold()
+  await syncChange(second, () => button(second, 'Uložit').click())
+  const pdf = download(first, 'PDF')
+  await expect(button(first, 'PDF')).toBeDisabled()
+  gate.release()
+  expect(await pdf).toContain('/Width 300\n/Height 100')
+
+  await first.goto(`${origin}/invoices`)
+  const [allInOne] = await Promise.all([
+    first.waitForEvent('download'),
+    downloadAll(first, 'PDF – všechny faktury')
+  ])
+  expect(await readFile(await allInOne.path(), 'latin1')).toContain(
+    '/Width 300\n/Height 100'
+  )
+  gate.close()
+})

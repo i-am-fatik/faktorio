@@ -3,7 +3,23 @@ import type {
   InsertInvoiceItemType,
   SelectInvoiceType
 } from 'faktorio-api/src/zodDbSchemas'
-import { Text, View, StyleSheet, DocumentProps } from '@react-pdf/renderer'
+import {
+  Font,
+  Text,
+  View,
+  StyleSheet,
+  DocumentProps
+} from '@react-pdf/renderer'
+import interMedium from '@/assets/fonts/Inter-Medium.ttf'
+import interRegular from '@/assets/fonts/Inter-Regular.ttf'
+
+Font.register({
+  family: 'Inter',
+  fonts: [
+    { src: interRegular, fontWeight: 400 },
+    { src: interMedium, fontWeight: 500 }
+  ]
+})
 
 export type InvoicePDFPageProps = {
   invoiceData: SelectInvoiceType & { items: InsertInvoiceItemType[] }
