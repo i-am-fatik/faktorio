@@ -130,7 +130,9 @@ export const NewInvoicePage = () => {
     { id: duplicateFromInvoiceId ?? '' },
     { enabled: !!duplicateFromInvoiceId, throwOnError: true }
   )
-  const invoiceToDuplicate = invoiceToDuplicateQuery.data
+  const invoiceToDuplicate = invoiceToDuplicateQuery.isFetchedAfterMount
+    ? invoiceToDuplicateQuery.data
+    : undefined
   const [contacts] = trpcClient.contacts.all.useSuspenseQuery()
   const [invoicingDetails] = trpcClient.invoicingDetails.useSuspenseQuery()
   const [isTemplateDialogOpen, setIsTemplateDialogOpen] = useState(
@@ -184,7 +186,7 @@ export const NewInvoicePage = () => {
   })
 
   useEffect(() => {
-    if (!invoiceToDuplicate) {
+    if (!invoiceToDuplicate?.id) {
       return
     }
 
@@ -226,7 +228,7 @@ export const NewInvoicePage = () => {
         vat_rate: item.vat_rate
       }))
     })
-  }, [form, invoiceToDuplicate, nextInvoiceNumber])
+  }, [invoiceToDuplicate?.id])
 
   const [selectedBankAccountId, setSelectedBankAccountId] = useState<string>(
     () => {
@@ -293,7 +295,7 @@ export const NewInvoicePage = () => {
   }, [bankAccounts, primaryBankAccount.id, selectedBankAccountId])
 
   useEffect(() => {
-    if (!invoiceToDuplicate) {
+    if (!invoiceToDuplicate?.id) {
       return
     }
 
@@ -306,7 +308,7 @@ export const NewInvoicePage = () => {
         (account.swift_bic ?? '') === (invoiceToDuplicate.swift_bic ?? '')
     )
     setSelectedBankAccountId(matchingAccount?.id ?? 'custom')
-  }, [bankAccounts, invoiceToDuplicate])
+  }, [invoiceToDuplicate?.id])
 
   const { fields, append, remove } = useFieldArray({
     control: form.control,
@@ -401,11 +403,12 @@ export const NewInvoicePage = () => {
     0
   )
 
+  const { isDirty } = form.formState
   if (duplicateFromInvoiceId && !invoiceToDuplicate) {
     return <SpinnerContainer loading={true} />
   }
 
-  if (!invoicingDetails?.registration_no) {
+  if (!invoicingDetails?.registration_no && !isDirty) {
     return (
       <div>
         <p>Nejprve si musíte vyplnit fakturační údaje</p>
@@ -421,7 +424,7 @@ export const NewInvoicePage = () => {
     )
   }
 
-  if (contacts.length === 0) {
+  if (contacts.length === 0 && !isDirty) {
     return (
       <div>
         <p>Ještě si musíte vytvořit aspoň jeden kontakt</p>

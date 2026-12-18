@@ -3,26 +3,24 @@ import React, {
   useContext,
   useState,
   useEffect,
+  useLayoutEffect,
   ReactNode
 } from 'react'
-import type { Database } from 'sql.js'
 import { createId } from '@paralleldrive/cuid2'
-import type * as schema from 'faktorio-db/schema.ts'
-import type { SQLJsDatabase } from 'drizzle-orm/sql-js'
 import type { UserSelectType } from 'faktorio-db/schema'
+import type { LocalDatabase } from './localDatabases'
 
 interface DbContextType {
   activeDbName: string | null
-  activeDb: Database | null
-  drizzleDb: SQLJsDatabase<typeof schema> | null
+  localDatabase: LocalDatabase | null
   localUser: UserSelectType | null
   isLoading: boolean
   error: string | null
   setActiveDatabase: (dbName: string) => Promise<boolean>
   clearActiveDatabase: () => void
+  leaveDatabase: (dbName: string) => void
   setLocalUser: (user: UserSelectType) => void
   clearLocalUser: () => void
-  saveDatabase: () => void
 }
 
 const DbContext = createContext<DbContextType | undefined>(undefined)
@@ -30,15 +28,6 @@ const DbContext = createContext<DbContextType | undefined>(undefined)
 interface DbProviderProps {
   children: ReactNode
 }
-
-// sql.js, drizzle and the schema are only needed for the local database mode, so they
-// are loaded on demand instead of being part of the bundle every visitor downloads
-const loadLocalDbModules = () =>
-  Promise.all([
-    import('./initSql'),
-    import('drizzle-orm/sql-js'),
-    import('faktorio-db/schema.ts')
-  ])
 
 const loadUserLocalStorageSchema = async () => {
   const [{ userSelectSchema }, { default: z }] = await Promise.all([
@@ -54,76 +43,73 @@ const loadUserLocalStorageSchema = async () => {
 const LOCAL_STORAGE_ACTIVE_DB_KEY = 'faktorio_active_db'
 const LOCAL_STORAGE_USER_KEY = 'faktorio_local_user'
 
+const loadStoredUser = async (): Promise<UserSelectType | null> => {
+  const storedUserJson = localStorage.getItem(LOCAL_STORAGE_USER_KEY)
+  if (!storedUserJson) {
+    return null
+  }
+  try {
+    const userLocalStorageSchema = await loadUserLocalStorageSchema()
+    const user = userLocalStorageSchema.parse(JSON.parse(storedUserJson))
+    return {
+      ...user,
+      createdAt: new Date(user.createdAt),
+      updatedAt: new Date(user.updatedAt)
+    }
+  } catch (err) {
+    console.error('Failed to parse local user data:', err)
+    localStorage.removeItem(LOCAL_STORAGE_USER_KEY)
+    return null
+  }
+}
+
+const leaveDatabase = (dbName: string) => {
+  if (localStorage.getItem(LOCAL_STORAGE_ACTIVE_DB_KEY) === dbName) {
+    localStorage.removeItem(LOCAL_STORAGE_ACTIVE_DB_KEY)
+    localStorage.removeItem('auth_token')
+    localStorage.removeItem('auth_user')
+  }
+  window.location.assign('/local-dbs')
+}
+
 export function DbProvider({ children }: DbProviderProps) {
   const [activeDbName, setActiveDbName] = useState<string | null>(null)
-  const [activeDb, setActiveDb] = useState<Database | null>(null)
-  const [drizzleDb, setDrizzleDb] = useState<SQLJsDatabase<
-    typeof schema
-  > | null>(null)
+  const [localDatabase, setLocalDatabase] = useState<LocalDatabase | null>(null)
   const [localUser, setLocalUserState] = useState<UserSelectType | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   // Initialize with previously active database and user (if any)
   useEffect(() => {
-    // Load local user info
-    const storedUserJson = localStorage.getItem(LOCAL_STORAGE_USER_KEY)
-    console.log('storedUserJson', storedUserJson)
-    if (storedUserJson) {
-      loadUserLocalStorageSchema()
-        .then((userLocalStorageSchema) => {
-          const user = JSON.parse(storedUserJson)
-          const parsedUser = userLocalStorageSchema.safeParse(user)
-          if (parsedUser.success) {
-            setLocalUserState({
-              ...parsedUser.data,
-              createdAt: new Date(parsedUser.data.createdAt),
-              updatedAt: new Date(parsedUser.data.updatedAt)
-            })
-          } else {
-            console.error('Failed to parse local user data:', parsedUser.error)
-            localStorage.removeItem(LOCAL_STORAGE_USER_KEY)
-          }
-        })
-        .catch((err) => {
-          console.error('Failed to parse local user data:', err)
-          localStorage.removeItem(LOCAL_STORAGE_USER_KEY)
-        })
-    }
-
-    // Load active database
     const storedDbName = localStorage.getItem(LOCAL_STORAGE_ACTIVE_DB_KEY)
-    if (storedDbName) {
-      setActiveDbName(storedDbName)
-      loadDatabase(storedDbName).catch((err) => {
-        console.error('Failed to load previously active database:', err)
-        // Clear the active database if it fails to load
-        localStorage.removeItem(LOCAL_STORAGE_ACTIVE_DB_KEY)
-        setActiveDbName(null)
+    setActiveDbName(storedDbName)
+    setIsLoading(storedDbName !== null)
+    loadStoredUser()
+      .then(async (user) => {
+        setLocalUserState(user)
+        if (storedDbName && user) {
+          await loadDatabase(storedDbName, user)
+        }
       })
-    }
+      .finally(() => setIsLoading(false))
   }, [])
 
+  useLayoutEffect(
+    () => localDatabase?.subscribeToDeletion(leaveDatabase),
+    [localDatabase]
+  )
+
   // Load a database by name
-  const loadDatabase = async (dbName: string): Promise<boolean> => {
+  const loadDatabase = async (
+    dbName: string,
+    user: UserSelectType
+  ): Promise<boolean> => {
     setIsLoading(true)
     setError(null)
 
     try {
-      const [{ initSqlDb }, { drizzle }, schema] = await loadLocalDbModules()
-      const db = await initSqlDb(dbName)
-      if (!db) {
-        setError(`Nepodařilo se načíst databázi '${dbName}'.`)
-        return false
-      }
-
-      // Create drizzle instance
-      const drizzleInstance = drizzle(db, { schema })
-
-      setActiveDb(db)
-      setDrizzleDb(drizzleInstance)
-      // @ts-expect-error
-      window.sqldb = drizzleInstance
+      const { openLocalDatabase } = await import('./localDatabases')
+      setLocalDatabase(await openLocalDatabase(dbName, user))
       setActiveDbName(dbName)
       localStorage.setItem(LOCAL_STORAGE_ACTIVE_DB_KEY, dbName)
       return true
@@ -139,15 +125,14 @@ export function DbProvider({ children }: DbProviderProps) {
 
   // Set active database
   const setActiveDatabase = async (dbName: string): Promise<boolean> => {
-    return loadDatabase(dbName)
+    return localUser ? loadDatabase(dbName, localUser) : false
   }
 
   // Clear active database
   const clearActiveDatabase = async () => {
     if (!activeDbName) return
 
-    setActiveDb(null)
-    setDrizzleDb(null)
+    setLocalDatabase(null)
     setActiveDbName(null)
     localStorage.removeItem(LOCAL_STORAGE_ACTIVE_DB_KEY)
   }
@@ -168,26 +153,17 @@ export function DbProvider({ children }: DbProviderProps) {
     localStorage.removeItem(LOCAL_STORAGE_USER_KEY)
   }
 
-  const saveDatabase = () => {
-    if (activeDb && activeDbName) {
-      import('./initSql').then(({ saveDatabaseToOPFS }) =>
-        saveDatabaseToOPFS(activeDb, activeDbName)
-      )
-    }
-  }
-
   const value = {
     activeDbName,
-    activeDb,
-    drizzleDb,
+    localDatabase,
     localUser,
     isLoading,
     error,
     setActiveDatabase,
     clearActiveDatabase,
+    leaveDatabase,
     setLocalUser,
-    clearLocalUser,
-    saveDatabase
+    clearLocalUser
   }
 
   return <DbContext.Provider value={value}>{children}</DbContext.Provider>

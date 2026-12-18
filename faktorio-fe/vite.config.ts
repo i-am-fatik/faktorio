@@ -153,6 +153,7 @@ export default defineConfig({
       filename: 'sw.js',
       strategies: 'injectManifest',
       injectManifest: {
+        globPatterns: ['**/*.{js,css,html,wasm}'],
         maximumFileSizeToCacheInBytes: 3000000
       },
       manifest: {
@@ -205,6 +206,8 @@ export default defineConfig({
     }
   },
   assetsInclude: ['**/*.sql'],
+  worker: { format: 'es' },
+  optimizeDeps: { exclude: ['@evolu/common', '@evolu/web'] },
   build: {
     rollupOptions: {
       output: {

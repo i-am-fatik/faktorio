@@ -85,7 +85,7 @@ type CurrencyTotals = {
 interface InvoiceTableProps {
   invoices: Invoice[]
   isLoading: boolean
-  onDelete?: (id: string) => Promise<void>
+  prepareDeletion?: (id: string) => () => Promise<void>
   onMarkAsPaid?: (id: string, number: string) => void
   onMarkAsUnpaid?: (id: string) => Promise<void>
   showTotals?: boolean
@@ -96,7 +96,7 @@ interface InvoiceTableProps {
 export function IssuedInvoiceTable({
   invoices,
   isLoading,
-  onDelete,
+  prepareDeletion,
   onMarkAsPaid,
   onMarkAsUnpaid,
   showTotals = true, // Default to showing totals
@@ -228,7 +228,7 @@ export function IssuedInvoiceTable({
           </DropdownMenuItem>
         )}
 
-        {onDelete && (
+        {prepareDeletion && (
           <RemoveDialogUncontrolled
             title={
               <span>
@@ -238,8 +238,14 @@ export function IssuedInvoiceTable({
             onRemove={async () => {
               const takeBackTimeout = 1000 * 10
               const invoiceIdToDelete = invoice.id
+              const deleteInvoice = prepareDeletion(invoiceIdToDelete)
+              const showInvoice = () =>
+                setInvoiceIdsToDelete((prev) => {
+                  prev.delete(invoiceIdToDelete)
+                  return new Set(prev)
+                })
               const timeoutId = setTimeout(async () => {
-                await onDelete(invoiceIdToDelete)
+                await deleteInvoice().finally(showInvoice)
                 toast.success('Faktura smazána.')
               }, takeBackTimeout)
               toast('Faktura bude smazána za 10 sekund.', {
@@ -248,10 +254,7 @@ export function IssuedInvoiceTable({
                   label: 'Zrušit smazání',
                   onClick: () => {
                     clearTimeout(timeoutId)
-                    setInvoiceIdsToDelete((prev) => {
-                      prev.delete(invoiceIdToDelete)
-                      return new Set(prev)
-                    })
+                    showInvoice()
                   }
                 }
               })

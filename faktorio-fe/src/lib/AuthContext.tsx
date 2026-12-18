@@ -1,17 +1,21 @@
-import React, { createContext, useContext, useState, useCallback } from 'react'
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  useEffect
+} from 'react'
 import { trpcClient } from './trpcClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { httpBatchLink, type TRPCLink } from '@trpc/client'
 import { observable } from '@trpc/server/observable'
 import { SuperJSON } from 'superjson'
-import { trpcLinks } from './errorToastLink'
+import { errorToastLink, trpcLinks } from './errorToastLink'
 import type { userT } from 'faktorio-db/schema'
 import { useLocation } from 'wouter'
 
 import type { AppRouter } from 'faktorio-api/src/trpcRouter'
-import type * as schema from 'faktorio-db/schema'
-import type { SQLJsDatabase } from 'drizzle-orm/sql-js'
-import { useDb } from './local-db/DbContext'
+import type { LocalDatabase } from './local-db/localDatabases'
 const VITE_API_URL = import.meta.env.VITE_API_URL
 
 if (!VITE_API_URL) {
@@ -173,22 +177,35 @@ export async function authHeaders() {
 
 export const AuthProvider: React.FC<{
   children: React.ReactNode
-  localRun?: {
-    user: typeof userT.$inferSelect
-    db: SQLJsDatabase<typeof schema>
-  }
+  localRun?: LocalDatabase
 }> = ({ children, localRun }) => {
-  const [queryClient] = useState(() => new QueryClient())
-  const { saveDatabase } = useDb()
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: localRun && {
+          queries: { networkMode: 'always' },
+          mutations: { networkMode: 'always' }
+        }
+      })
+  )
+  useEffect(
+    () =>
+      localRun?.subscribe(() => {
+        queryClient.removeQueries({ type: 'inactive' })
+        void queryClient.invalidateQueries()
+      }),
+    [localRun, queryClient]
+  )
 
   const [trpc] = useState<any>(() => {
     if (localRun) {
       // The whole API router runs in the browser in local mode; load it only then
       return trpcClient.createClient({
         links: [
+          errorToastLink,
           lazyLink(() =>
             import('./createLocalCallerLink').then(({ createLocalRunLink }) =>
-              createLocalRunLink(localRun, saveDatabase)
+              createLocalRunLink(localRun)
             )
           )
         ]

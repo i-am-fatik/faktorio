@@ -1,13 +1,14 @@
 import { PDFDownloadLink } from '@react-pdf/renderer'
 
 import { CzechInvoicePDF } from './CzechInvoicePDF'
+import { InvoiceConflict } from './InvoiceConflict'
 import { InvoicePdfPreview } from './InvoicePdfPreview'
 import { InvoiceEmailControls } from './InvoiceEmailControls'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { snakeCase } from 'lodash-es'
-import { useLocation, useParams, useSearchParams } from 'wouter'
+import { Link, useLocation, useParams, useSearchParams } from 'wouter'
 import { useEffect, useState } from 'react'
 import { trpcClient } from '@/lib/trpcClient'
 import { EnglishInvoicePDF } from './EnglishInvoicePDF'
@@ -92,8 +93,23 @@ export function useInvoiceQueryByUrlParam(): [
 // TODO here we currently only show the invoice PDF, but we should also show the invoice details
 export const InvoiceDetailPage = () => {
   const [invoice] = useInvoiceQueryByUrlParam()
+  if (!invoice.id) {
+    return (
+      <p>
+        Tato faktura už neexistuje.{' '}
+        <Link href="/invoices" className="underline">
+          Přejít na seznam faktur
+        </Link>
+      </p>
+    )
+  }
 
-  return <InvoiceDetail invoice={invoice} />
+  return (
+    <>
+      <InvoiceConflict invoiceId={invoice.id} />
+      <InvoiceDetail invoice={invoice} />
+    </>
+  )
 }
 
 export const invoiceForRenderSchema = getInvoiceCreateSchema(

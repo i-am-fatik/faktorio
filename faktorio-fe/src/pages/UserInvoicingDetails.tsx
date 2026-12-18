@@ -476,7 +476,7 @@ export const UserInvoicingDetails = () => {
       phone_number: data?.phone_number ?? '',
       web_url: data?.web_url ?? '',
       logo_url: data?.logo_url ?? '',
-      vat_payer: data?.vat_payer ?? true,
+      vat_payer: Boolean(data?.vat_payer ?? true),
       language: 'cs',
       bank_accounts: defaultBankAccounts
     }
@@ -487,7 +487,11 @@ export const UserInvoicingDetails = () => {
     name: 'bank_accounts'
   })
 
+  const isDirty = form.formState.isDirty
   useEffect(() => {
+    if (isDirty) {
+      return
+    }
     const preparedAccounts =
       accountsFromServer.length > 0
         ? accountsFromServer
@@ -506,13 +510,13 @@ export const UserInvoicingDetails = () => {
       phone_number: data?.phone_number ?? '',
       web_url: data?.web_url ?? '',
       logo_url: data?.logo_url ?? '',
-      vat_payer: data?.vat_payer ?? true,
+      vat_payer: Boolean(data?.vat_payer ?? true),
       language: 'cs',
       bank_accounts: preparedAccounts
     })
 
     replace(preparedAccounts)
-  }, [accountsFromServer, data, form, replace])
+  }, [accountsFromServer, data, form, isDirty, replace])
 
   const updateAccounts = useCallback(
     (next: BankAccountFormValues[]) => {
@@ -622,10 +626,10 @@ export const UserInvoicingDetails = () => {
     }
     await upsert.mutateAsync(payload)
     await refetch()
+    form.reset(values)
     toast.success('Údaje byly úspěšně uloženy')
   }
 
-  const isDirty = form.formState.isDirty
   const bankAccounts =
     useWatch({ control: form.control, name: 'bank_accounts' }) ?? []
   const logoUrlValue = useWatch({ control: form.control, name: 'logo_url' })

@@ -11,6 +11,8 @@ import { DbProvider, useDb } from './lib/local-db/DbContext'
 
 import { ErrorBoundary } from './ErrorBoundary'
 import { Header } from './components/Header'
+import { Alert, AlertDescription, AlertTitle } from './components/ui/alert'
+import { Button } from './components/ui/button'
 
 // Pages are code-split so a visitor only downloads the page they open
 const InvoiceListPage = lazy(() =>
@@ -46,7 +48,6 @@ const LocalDbManagementPage = lazy(() =>
 const SharedInvoicePage = lazy(() =>
   import('@/pages/SharedInvoicePage').then((m) => ({ default: m.SharedInvoicePage }))
 )
-import type { UserSelectType } from 'faktorio-db/schema'
 
 function AppContent() {
   const { isLoaded } = useUser()
@@ -102,31 +103,37 @@ function AppContent() {
 }
 
 function AppWithLocalDb() {
-  const { drizzleDb, localUser, isLoading } = useDb()
-
-  // Only set up local configuration when we have both a database and user
-  const localRunConfig =
-    drizzleDb && localUser
-      ? {
-        user: {
-          id: localUser.id,
-          email: localUser.email,
-          name: localUser.name,
-          passwordHash: null,
-          pictureUrl: null,
-          googleId: null,
-          createdAt: new Date(),
-          updatedAt: new Date()
-        } as UserSelectType,
-        db: drizzleDb
-      }
-      : undefined
+  const { activeDbName, localDatabase, isLoading, error, leaveDatabase } =
+    useDb()
 
   if (isLoading) {
     return <SpinnerContainer loading={true} />
   }
+  if (activeDbName && !localDatabase) {
+    return (
+      <Alert className="m-4 w-auto">
+        <AlertTitle>
+          Lokální databázi {activeDbName} se nepodařilo otevřít
+        </AlertTitle>
+        <AlertDescription>
+          <p>{error ?? 'Chybí údaje uživatele.'}</p>
+          <div className="flex gap-2">
+            <Button onClick={() => window.location.reload()}>
+              Zkusit znovu
+            </Button>
+            <Button variant="outline" onClick={() => leaveDatabase(activeDbName)}>
+              Přejít na seznam databází
+            </Button>
+          </div>
+        </AlertDescription>
+      </Alert>
+    )
+  }
   return (
-    <AuthProvider localRun={localRunConfig} key={localRunConfig?.user?.id}>
+    <AuthProvider
+      localRun={localDatabase ?? undefined}
+      key={localDatabase?.user.id}
+    >
       <AppContent />
     </AuthProvider>
   )

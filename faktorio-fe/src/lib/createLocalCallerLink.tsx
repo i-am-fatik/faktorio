@@ -1,13 +1,13 @@
-import { Operation, TRPCLink } from '@trpc/client'
+import { TRPCClientError, TRPCLink } from '@trpc/client'
 import { observable } from '@trpc/server/observable'
 import { TRPCResponseMessage } from '@trpc/server/unstable-core-do-not-import'
 import { inferRouterContext } from '@trpc/server'
 import { trpcContext, type TrpcContext } from 'faktorio-api/src/trpcContext'
 import { AppRouter, appRouter } from 'faktorio-api/src/trpcRouter'
 import * as schema from 'faktorio-db/schema'
-import type { userT } from 'faktorio-db/schema'
 import { LibSQLDatabase } from 'drizzle-orm/libsql'
-import { SQLJsDatabase } from 'drizzle-orm/sql-js'
+import type { LocalDatabase } from './local-db/localDatabases'
+import { readSeenInvoices } from './local-db/seenInvoices'
 
 export const createCaller: (
   ctx: TrpcContext
@@ -16,7 +16,7 @@ export const createCaller: (
 
 export interface LocalCallerLinkOptions<TRouter extends AppRouter> {
   router: TRouter
-  onMutation: (mutation: Operation) => void
+  runMutation: LocalDatabase['change']
   createContext: () =>
     Promise<inferRouterContext<TRouter>> | inferRouterContext<TRouter>
 }
@@ -102,7 +102,12 @@ export function createLocalCallerLink<TRouter extends AppRouter>(
             }
 
             // Execute the procedure
-            return procedureFn(input)
+            return type === 'mutation'
+              ? opts.runMutation(
+                  () => procedureFn(input),
+                  readSeenInvoices(op.context)
+                )
+              : procedureFn(input)
           })
           .then((data) => {
             // Successfully executed
@@ -114,9 +119,6 @@ export function createLocalCallerLink<TRouter extends AppRouter>(
               }
             }
 
-            if (type === 'mutation') {
-              opts.onMutation(op)
-            }
             console.debug(response)
             observer.next(response)
             observer.complete()
@@ -124,7 +126,7 @@ export function createLocalCallerLink<TRouter extends AppRouter>(
           .catch((cause) => {
             // Handle errors
             console.error(cause)
-            observer.error(cause)
+            observer.error(TRPCClientError.from(cause))
           })
 
         // No cleanup needed for simple caller execution
@@ -136,16 +138,10 @@ export function createLocalCallerLink<TRouter extends AppRouter>(
 
 /** The tRPC link for local mode: runs the API router in the browser against the local database */
 export function createLocalRunLink(
-  localRun: {
-    user: typeof userT.$inferSelect
-    db: SQLJsDatabase<typeof schema>
-  },
-  saveDatabase: () => void
+  localRun: LocalDatabase
 ): TRPCLink<AppRouter> {
   return createLocalCallerLink({
-    onMutation: () => {
-      saveDatabase()
-    },
+    runMutation: localRun.change,
     router: appRouter,
 
     createContext: () => {

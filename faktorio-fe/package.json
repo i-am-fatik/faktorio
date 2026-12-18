@@ -18,6 +18,8 @@
     "bump": "npm-check-updates -u"
   },
   "dependencies": {
+    "@evolu/common": "8.30.0",
+    "@evolu/web": "3.9.1",
     "@hookform/resolvers": "^7.0.21",
     "@modelcontextprotocol/server": "^2.5.0",
     "@paralleldrive/cuid2": "^2.2.2",
@@ -81,6 +83,7 @@
     "zod-to-json-schema": "^3.25.2"
   },
   "devDependencies": {
+    "@evolu/nodejs": "4.6.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/qrcode": "^1.5.6",
     "@types/sql.js": "^1.16.1",

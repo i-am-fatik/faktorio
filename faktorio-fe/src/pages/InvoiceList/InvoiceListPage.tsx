@@ -5,6 +5,8 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
+import { useDb } from '@/lib/local-db/DbContext'
+import { seenInvoicesContext } from '@/lib/local-db/seenInvoices'
 import { trpcClient } from '@/lib/trpcClient'
 
 import { useState } from 'react'
@@ -12,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { useQueryParamState } from './useQueryParamState'
 import { MarkAsPaidDialog } from './MarkAsPaidDialog'
+import { InvoiceNotices } from '@/components/InvoiceNotices'
 import { IssuedInvoiceTable } from '@/components/IssuedInvoiceTable'
 import { InvoicesDownloadButton } from './InvoicesDownloadButton'
 import type { TRPCClientErrorLike } from '@trpc/client'
@@ -57,7 +60,8 @@ export function InvoiceListPage() {
     number: string
   } | null>(null)
 
-  const deleteInvoice = trpcClient.invoices.delete.useMutation()
+  const { localDatabase } = useDb()
+  const { client } = trpcClient.useUtils()
   // Mutation hook for marking as unpaid directly from the menu
   const markAsUnpaidMutation = trpcClient.invoices.markAsPaid.useMutation({
     onSuccess: () => {
@@ -77,9 +81,12 @@ export function InvoiceListPage() {
   const invoices = q.data ?? []
 
   // Define handler functions to pass to InvoiceTable
-  const handleDeleteInvoice = async (id: string) => {
-    await deleteInvoice.mutateAsync({ id })
-    q.refetch()
+  const prepareInvoiceDeletion = (id: string) => {
+    const seen = seenInvoicesContext(localDatabase)
+    return async () => {
+      await client.invoices.delete.mutate({ id }, seen)
+      await q.refetch()
+    }
   }
 
   const handleMarkAsUnpaid = async (id: string) => {
@@ -137,10 +144,11 @@ export function InvoiceListPage() {
           disabled={q.isFetching || q.isError}
         />
       </div>
+      <InvoiceNotices />
       <IssuedInvoiceTable
         invoices={invoices}
         isLoading={q.isLoading}
-        onDelete={handleDeleteInvoice}
+        prepareDeletion={prepareInvoiceDeletion}
         onMarkAsPaid={handleOpenMarkAsPaidDialog}
         onMarkAsUnpaid={handleMarkAsUnpaid}
         showTotals={true}
@@ -149,7 +157,7 @@ export function InvoiceListPage() {
 
       {markAsPaidInvoice && (
         <MarkAsPaidDialog
-          open={!!markAsPaidInvoice}
+          open={invoices.some(({ id }) => id === markAsPaidInvoice.id)}
           onOpenChange={(isOpen) => {
             if (!isOpen) setMarkAsPaidInvoice(null)
           }}

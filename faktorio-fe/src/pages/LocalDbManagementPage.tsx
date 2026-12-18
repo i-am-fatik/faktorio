@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {
-  getTrackedDbFiles,
-  createNewDatabase,
+  createDatabase,
   deleteDatabase,
-  exportDatabaseFile,
-  importDatabaseFile
-} from '../lib/local-db/initSql'
+  exportDatabase,
+  importDatabase,
+  listDatabases
+} from '../lib/local-db/localDatabases'
 import { useDb } from '../lib/local-db/DbContext'
 import { useAuth } from '../lib/AuthContext'
 import { Input } from '../components/ui/input'
@@ -39,7 +39,6 @@ export function LocalDbManagementPage() {
   const [dbFiles, setDbFiles] = useState<string[]>([])
   const [newDbName, setNewDbName] = useState('')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
   const [isCreating, setIsCreating] = useState(false)
   const [isDeleting, setIsDeleting] = useState<string | null>(null)
@@ -62,9 +61,11 @@ export function LocalDbManagementPage() {
     setActiveDatabase,
     clearActiveDatabase,
     isLoading: isDbLoading,
+    error: openingError,
     localUser,
     setLocalUser
   } = useDb()
+  const [error, setError] = useState(openingError)
   const { token, logout } = useAuth()
   const isLocalUser = token?.startsWith('local_')
 
@@ -95,10 +96,7 @@ export function LocalDbManagementPage() {
   const loadFiles = useCallback(async () => {
     setLoading(true)
     try {
-      // Primarily rely on tracked files, but could cross-check with OPFS
-      const trackedFiles = getTrackedDbFiles()
-      // const opfsFiles = await listOpfsFiles() // Optional: Cross-check/sync
-      setDbFiles(trackedFiles)
+      setDbFiles(await listDatabases())
     } catch (err) {
       console.error('Error loading database files:', err)
       setError('Nepodařilo se načíst seznam databázových souborů.')
@@ -163,17 +161,10 @@ export function LocalDbManagementPage() {
     setError(null)
     try {
       console.log(`Creating database: ${filename}`)
-      const db = await createNewDatabase(filename)
-      if (db) {
-        // Successfully created, refresh the list
-        await loadFiles()
-        setNewDbName('') // Clear input
-        setSuccess(`Databáze '${filename}' byla úspěšně vytvořena.`)
-      } else {
-        setError(
-          `Nepodařilo se vytvořit databázi '${filename}'. Zkontrolujte konzoli pro detaily.`
-        )
-      }
+      await createDatabase(filename)
+      await loadFiles()
+      setNewDbName('') // Clear input
+      setSuccess(`Databáze '${filename}' byla úspěšně vytvořena.`)
     } catch (err: any) {
       console.error('Error creating database:', err)
       setError(
@@ -222,28 +213,9 @@ export function LocalDbManagementPage() {
     setSuccess(null)
     setIsDeleting(filename)
     try {
-      // If we're deleting the active database, deactivate it first
-      if (filename === activeDbName) {
-        clearActiveDatabase()
-      }
-
-      const success = await deleteDatabase(filename)
-      if (success) {
-        await loadFiles() // Refresh the list
-        setSuccess(`Databáze '${filename}' byla úspěšně smazána.`)
-
-        // If we deleted the active database, clear auth token
-        if (filename === activeDbName) {
-          localStorage.removeItem('auth_token')
-          localStorage.removeItem('auth_user')
-          // Reload page after short delay
-          setTimeout(() => {
-            window.location.reload()
-          }, 1000)
-        }
-      } else {
-        setError(`Nepodařilo se smazat databázi '${filename}'.`)
-      }
+      await deleteDatabase(filename)
+      await loadFiles() // Refresh the list
+      setSuccess(`Databáze '${filename}' byla úspěšně smazána.`)
     } catch (err: any) {
       console.error('Error deleting database:', err)
       setError(`Chyba při mazání databáze: ${err.message || 'Neznámá chyba'}`)
@@ -308,12 +280,8 @@ export function LocalDbManagementPage() {
     setSuccess(null)
     setIsExporting(filename)
     try {
-      const result = await exportDatabaseFile(filename)
-      if (result) {
-        setSuccess(`Databáze '${filename}' byla úspěšně exportována.`)
-      } else {
-        setError(`Nepodařilo se exportovat databázi '${filename}'.`)
-      }
+      await exportDatabase(filename, localUser ?? defaultUser)
+      setSuccess(`Databáze '${filename}' byla úspěšně exportována.`)
     } catch (err: any) {
       console.error('Error exporting database:', err)
       setError(`Chyba při exportu databáze: ${err.message || 'Neznámá chyba'}`)
@@ -332,16 +300,12 @@ export function LocalDbManagementPage() {
     setIsImporting(true)
 
     try {
-      const result = await importDatabaseFile(file)
-      if (result) {
-        await loadFiles() // Refresh the list
-        setSuccess(`Databáze '${file.name}' byla úspěšně importována.`)
-        // Reset the file input
-        if (fileInputRef.current) {
-          fileInputRef.current.value = ''
-        }
-      } else {
-        setError(`Nepodařilo se importovat databázi '${file.name}'.`)
+      await importDatabase(file, localUser?.id ?? defaultUser.id)
+      await loadFiles() // Refresh the list
+      setSuccess(`Databáze '${file.name}' byla úspěšně importována.`)
+      // Reset the file input
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
       }
     } catch (err: any) {
       console.error('Error importing database:', err)

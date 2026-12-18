@@ -1,0 +1,256 @@
+import { createQueryBuilder, sqliteFalse, sqliteTrue } from '@evolu/common'
+import type { invoicesTb, UserSelectType } from 'faktorio-db/schema'
+import { compact, difference, isEmpty, without, zipObject } from 'lodash-es'
+import type { Database } from 'sql.js'
+import { evoluSchema, type LocalEvolu, type Row } from './evoluSchema'
+import {
+  prepareDatabase,
+  select,
+  type StoredTable,
+  storedTables
+} from './inMemoryDatabase'
+import {
+  applyChanges,
+  changesForCopy,
+  changesForKept,
+  changesReplacingSeen,
+  changesForRow,
+  distinctVersions,
+  type InvoiceVersion,
+  loadInvoices,
+  newInvoice,
+  shownRows,
+  type StoredInvoice
+} from './invoiceVersions'
+import {
+  type Change,
+  newestWrites,
+  refuseClockSetBack,
+  storeTogether
+} from './storedChanges'
+
+const otherTables = without(storedTables, 'invoice')
+
+const createQuery = createQueryBuilder(evoluSchema)
+const loadRows = async (evolu: LocalEvolu, table: StoredTable) =>
+  (await evolu.loadQuery(
+    createQuery((db) =>
+      db
+        .selectFrom(table)
+        .selectAll()
+        .where('isDeleted', 'is not', sqliteTrue)
+        .orderBy('createdAt')
+    ),
+    { cache: false }
+  )) as unknown as Row[]
+
+type SharedNumber = Pick<
+  typeof invoicesTb.$inferSelect,
+  'id' | 'number' | 'client_name' | 'total' | 'currency'
+>
+
+export const openProjection = async (
+  database: Database,
+  evolu: LocalEvolu,
+  user: Pick<UserSelectType, 'id' | 'email' | 'name'>
+) => {
+  const { fill, takeChangedRows, restoreUniqueIndexes } = prepareDatabase(
+    database,
+    user
+  )
+  let invoices = new Map<string, StoredInvoice>()
+  let matchesStore = false
+  const refillListeners = new Set<() => void>()
+
+  const refill = async () => {
+    matchesStore = false
+    const [loadedInvoices, ...otherRows] = await Promise.all([
+      loadInvoices(evolu),
+      ...otherTables.map((table) => loadRows(evolu, table))
+    ])
+    fill({
+      ...(zipObject(otherTables, otherRows) as Record<StoredTable, Row[]>),
+      invoice: loadedInvoices.flatMap(shownRows)
+    })
+    invoices = new Map(
+      loadedInvoices.map((invoice) => [invoice.originalId, invoice])
+    )
+    matchesStore = true
+    refillListeners.forEach((onRefilled) => onRefilled())
+  }
+  await refill()
+
+  let lastOperation: Promise<unknown> = Promise.resolve()
+  const runAfterEarlierOnes = <Answer>(operation: () => Promise<Answer>) => {
+    const answer = lastOperation.then(operation)
+    lastOperation = answer.catch(() => undefined)
+    return answer
+  }
+
+  const write = <Answer>(operation: () => Promise<Answer>) =>
+    runAfterEarlierOnes(async () => {
+      if (!matchesStore) {
+        await refill()
+      }
+      await refuseClockSetBack(evolu)
+      matchesStore = false
+      try {
+        return await operation()
+      } finally {
+        if (!matchesStore) {
+          await refill().catch(() => undefined)
+        }
+      }
+    })
+
+  const storedInvoice = (originalId: string) =>
+    invoices.get(originalId) ?? newInvoice(originalId)
+
+  const change = <Answer>(
+    mutate: () => Promise<Answer>,
+    seen?: StoredInvoice[]
+  ) =>
+    write(async () => {
+      const seenInvoices = seen ?? [...invoices.values()]
+      const answer = await mutate()
+      const changedRows = takeChangedRows()
+      const changedInvoices = compact(
+        changedRows.map(({ key }) => invoices.get(key))
+      )
+      const areSeenLatest = isEmpty(difference(changedInvoices, seenInvoices))
+      const changes = changedRows
+        .map(({ table, key, row }) => ({
+          table,
+          key,
+          values:
+            table === 'invoice'
+              ? changesForRow(row, {
+                  stored: storedInvoice(key),
+                  seen:
+                    seenInvoices.find(({ originalId }) => originalId === key) ??
+                    newInvoice(key)
+                })
+              : { ...row, isDeleted: row ? sqliteFalse : sqliteTrue }
+        }))
+        .filter(({ values }) => !isEmpty(values))
+      await storeTogether(evolu, changes)
+      for (const { table, key, values } of changes) {
+        if (table === 'invoice') {
+          invoices.set(key, applyChanges(storedInvoice(key), values))
+        }
+      }
+      matchesStore = areSeenLatest
+      return answer
+    })
+
+  const resolveConflict = (seen: StoredInvoice, picked: InvoiceVersion) =>
+    write(() =>
+      storeTogether(evolu, [
+        {
+          table: 'invoice',
+          key: seen.originalId,
+          values: changesReplacingSeen(seen, picked)
+        }
+      ])
+    )
+
+  const nextFreeNumber = (number: string) =>
+    numberAfter(
+      number,
+      [...invoices.values()].flatMap(({ currentVersions }) =>
+        currentVersions.map(({ document }) => String(document.number))
+      )
+    )
+
+  const findConflicts = () =>
+    [...invoices.values()]
+      .map((invoice) => ({
+        ...invoice,
+        distinctVersions: distinctVersions(invoice)
+      }))
+      .filter((invoice) => invoice.distinctVersions.length > 1)
+
+  const findSharedNumbers = () =>
+    select(
+      database,
+      `SELECT id, number, client_name, total, currency FROM invoice
+       WHERE number IN (
+         SELECT number FROM invoice GROUP BY number HAVING count(*) > 1
+       ) ORDER BY number`
+    ) as SharedNumber[]
+
+  const renumber = (id: string, number: string) =>
+    change(async () => {
+      database.run('UPDATE invoice SET number = ? WHERE id = ?', [number, id])
+    })
+
+  const keepBothVersions = (
+    seen: StoredInvoice,
+    { kept, separated }: { kept: InvoiceVersion; separated: InvoiceVersion }
+  ) =>
+    write(() => {
+      const copy = changesForCopy(
+        separated,
+        nextFreeNumber(String(separated.document.number))
+      )
+      const copyId = String(copy.originalId)
+      const copies: Change[] = invoices.has(copyId)
+        ? []
+        : [{ table: 'invoice', key: copyId, values: copy }]
+      return storeTogether(evolu, [
+        ...copies,
+        {
+          table: 'invoice',
+          key: seen.originalId,
+          values: changesForKept(seen, kept, separated)
+        }
+      ])
+    })
+
+  const refresh = () => runAfterEarlierOnes(refill)
+
+  const subscribe = (onRefilled: () => void) => {
+    refillListeners.add(onRefilled)
+    const ignoreStore = evolu.subscribeQuery(newestWrites(evolu))(() => {
+      refresh().catch(console.error)
+    })
+    void evolu.loadQuery(newestWrites(evolu))
+    return () => {
+      refillListeners.delete(onRefilled)
+      ignoreStore()
+    }
+  }
+
+  const exportAndClose = () => {
+    restoreUniqueIndexes()
+    const file = database.export()
+    database.close()
+    return file
+  }
+
+  return {
+    change,
+    refresh,
+    subscribe,
+    storedInvoices: () => [...invoices.values()],
+    findConflicts,
+    findSharedNumbers,
+    resolveConflict,
+    nextFreeNumber,
+    keepBothVersions,
+    renumber,
+    exportAndClose
+  }
+}
+
+const numberAfter = (number: string, usedNumbers: string[]) => {
+  const [, series, ordinal, year = ''] = number.match(
+    /^(.*?)(\d*)(\/20\d\d)?$/
+  )!
+  const usedOrdinals = usedNumbers
+    .filter((used) => used.startsWith(series) && used.endsWith(year))
+    .map((used) => used.slice(series.length, used.length - year.length))
+    .filter((used) => /^\d+$/.test(used))
+  const next = Math.max(0, ...usedOrdinals.map(Number)) + 1
+  return series + String(next).padStart(ordinal.length, '0') + year
+}

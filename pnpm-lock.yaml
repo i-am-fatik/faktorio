@@ -183,6 +183,7 @@ settings:
 
 overrides:
   '@cloudflare/workers-types': ^5.20260908.1
+  drizzle-orm>kysely: '-'
 
 importers:
 
@@ -369,6 +370,12 @@ importers:
 
   faktorio-fe:
     dependencies:
+      '@evolu/common':
+        specifier: 8.30.0
+        version: 8.30.0
+      '@evolu/web':
+        specifier: 3.9.1
+        version: 3.9.1(@evolu/common@8.30.0)
       '@hookform/resolvers':
         specifier: ^7.0.21
         version: 7.0.21(@standard-schema/spec@1.1.0)(ajv@8.17.1)(react-hook-form@7.93.0(@types/react@19.3.4)(react@18.3.1))(zod@4.6.7)
@@ -553,6 +560,9 @@ importers:
         specifier: ^3.25.2
         version: 3.25.2(zod@4.6.7)
     devDependencies:
+      '@evolu/nodejs':
+        specifier: 4.6.1
+        version: 4.6.1(@evolu/common@8.30.0)(oxlint@1.98.0)(typescript@7.0.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.39.0)(tsx@4.23.16)(yaml@2.9.1))
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.39.0)(tsx@4.23.16)(yaml@2.9.1))
@@ -2173,6 +2183,50 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@evolu/common@8.30.0':
+    resolution: {integrity: sha512-QxYj0jgFRpnCBNT0+ZeQFNSY3niSvkX1ecks1brm5ONLPp+Vw7kb+Q2tQNuSND0ZOK+TC/lHvCYbEkOgYSNavg==}
+    engines: {node: '>=24.20.0'}
+
+  '@evolu/nodejs@4.6.1':
+    resolution: {integrity: sha512-7Y/5/87mr4MyqmDOb0MmuNKBwLjxkspsLLzjAaNV75uCNdbdERevjukp9cE9SiQcdtEZDfQSWC160TjmTZgEAA==}
+    engines: {node: '>=24.20.0'}
+    peerDependencies:
+      '@evolu/common': ^8.29.1
+      '@evolu/oxlint-config': ^0.4.1
+      '@evolu/typescript-config': ^0.1.1
+      oxlint: ^1.87.0
+      oxlint-tsgolint: 7.0.2005
+      typescript: '>=7.0.0'
+      vite: '>=8.0.0'
+      webpack: '>=5.108.4'
+    peerDependenciesMeta:
+      '@evolu/oxlint-config':
+        optional: true
+      '@evolu/typescript-config':
+        optional: true
+      oxlint:
+        optional: true
+      oxlint-tsgolint:
+        optional: true
+      typescript:
+        optional: true
+      vite:
+        optional: true
+      webpack:
+        optional: true
+
+  '@evolu/sqlite-wasm@3.54.1-build4':
+    resolution: {integrity: sha512-PdRxqVY9DtQXX7UdrzpKFQ1YdOsqF79Unel7FYN4jvUTvloWzgoFxh5EXe4rG1nsby5KyOcN70khV8j4yTeLIg==}
+    engines: {node: '>=24.20.0'}
+    peerDependencies:
+      '@evolu/common': ^8.28.0
+
+  '@evolu/web@3.9.1':
+    resolution: {integrity: sha512-SdHF8dOfIYp3Fi6apjQbgZkaLCiyeyi7aKy+jN7729GrrsxfXol7X4jfG0R+faicM87PgIvP60VmItbVQ0QAKg==}
+    engines: {node: '>=24.20.0'}
+    peerDependencies:
+      '@evolu/common': ^8.30.0
+
   '@floating-ui/core@1.6.0':
     resolution: {integrity: sha512-PcF++MykgmTj3CIyOQbKA/hDzOAiqI3mhuoN44WRCopIs1sgoDoU4oty4Jtqaj/y3oDU6fnVSm4QG0a3t5i0+g==}
 
@@ -2777,6 +2831,10 @@ packages:
   '@neon-rs/load@0.0.4':
     resolution: {integrity: sha512-kTPhdZyTQxB+2wpiRcFWrDcejc4JI6tkPuS7UZCG4l6Zvc5kU/gGQ/ozvHTh1XR5tS+UlfAfGuPajjzQjCiHCw==}
 
+  '@noble/ciphers@2.4.0':
+    resolution: {integrity: sha512-AnjFn0Jv92laAkvMrghlFZq4qQCIN/4DxFV/eooqtC2YTjB7kBeLMS2T9KJX4Dn+ZVXLOwK0lSgqDtx9gvxtiw==}
+    engines: {node: '>= 20.19.0'}
+
   '@noble/ciphers@2.5.0':
     resolution: {integrity: sha512-8GB6VZwFrAex77/Mu3UBHhoTKxod8lc0yXxoGyhhyp9uXDLBVE4LoIQCJyOcQInmU7s7GcT0jqa3Vm7aTu7Xww==}
     engines: {node: '>= 20.19.0'}
@@ -2784,6 +2842,10 @@ packages:
   '@noble/hashes@1.8.0':
     resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
     engines: {node: ^14.21.3 || >=16}
+
+  '@noble/hashes@2.4.0':
+    resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
+    engines: {node: '>= 20.19.0'}
 
   '@noble/hashes@2.5.0':
     resolution: {integrity: sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==}
@@ -4026,6 +4088,9 @@ packages:
     resolution: {integrity: sha512-irIDYzTQG2KLvFbuTI8k2Pz/R4JR+zUUSykVTbEMatkzMmVFnn1VzNSMlODbadycwZunbnL2tA27AXed9URVjw==}
     engines: {node: '>=18'}
 
+  '@scure/bip39@2.4.0':
+    resolution: {integrity: sha512-82dxFbZUYboyOf0AXiydsQrFQ5Q4h9mX+O2UkE91ROYmsc0BKMGZLwDmy96Jpa2+vrtoxomjUhy1RPIgH/r2nA==}
+
   '@shikijs/core@4.6.0':
     resolution: {integrity: sha512-bfd4OKgvoyXYiYmMRuleA656P4V7M/Du9lcTl38Ngm6KszMj7bq4J1IGZwSYR4c95Tv5UQALtYNWUwaI9UT3xw==}
     engines: {node: '>=20'}
@@ -5187,7 +5252,6 @@ packages:
       expo-sqlite: '>=14.0.0'
       gel: '>=2'
       knex: '*'
-      kysely: '*'
       mysql2: '>=2'
       pg: '>=8'
       postgres: '>=3'
@@ -5240,8 +5304,6 @@ packages:
       gel:
         optional: true
       knex:
-        optional: true
-      kysely:
         optional: true
       mysql2:
         optional: true
@@ -5881,6 +5943,10 @@ packages:
     resolution: {integrity: sha512-o+NO+8WrRiQEE4/7nwRJhN1HWpVmJm511pBHUxPLtp0BUISzlBplORYSmTclCnJvQq2tKu/sgl3xVpkc7ZWuQQ==}
     engines: {node: '>=6'}
 
+  kysely@0.29.7:
+    resolution: {integrity: sha512-fmIq+7kv4WbFm2tcfznRzikqB4cuNpgZ40PSU2fAJ2/OO5XhojqnTPrmgrCjYSRJVwBln03XcRXJGnw9H099IQ==}
+    engines: {node: '>=22.0.0'}
+
   leven@3.1.0:
     resolution: {integrity: sha512-qsda+H8jTaUaN/x5vzW2rzc+8Rw4TAQ/4KjB46IwK5VH+IlVeeeje/EoZRpiXvIqjFgK84QffqPztGI3VBLG1A==}
     engines: {node: '>=6'}
@@ -6433,6 +6499,10 @@ packages:
 
   radix3@1.1.2:
     resolution: {integrity: sha512-b484I/7b8rDEdSDKckSSBA8knMpcdsXudlE/LNL639wFoHKwLbEkQFZHWEYwDC0wa0FKUcCY+GAF73Z7wxNVFA==}
+
+  random@5.5.1:
+    resolution: {integrity: sha512-2TIJKf/BGjy0FGeZaan2+a/vq37afbSyscquADMFC13KBjFmg+10T/TkACpP9GMHfbEruKYbHqq0rjCA9x8gNA==}
+    engines: {node: '>=20'}
 
   react-day-picker@10.0.3:
     resolution: {integrity: sha512-FIKiz+fa1xZfxaPV16vTuVwFMjGh+XCNcRNVht7wIyXjHUc+9ITlWAB5AqfuTMbAo0RKsl/9Vp0coWPJjVxBAA==}
@@ -7584,6 +7654,18 @@ packages:
 
   ws@8.21.0:
     resolution: {integrity: sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
+  ws@8.22.0:
+    resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -9051,6 +9133,35 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
+  '@evolu/common@8.30.0':
+    dependencies:
+      '@noble/ciphers': 2.4.0
+      '@noble/hashes': 2.4.0
+      '@scure/bip39': 2.4.0
+      kysely: 0.29.7
+      random: 5.5.1
+
+  '@evolu/nodejs@4.6.1(@evolu/common@8.30.0)(oxlint@1.98.0)(typescript@7.0.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.39.0)(tsx@4.23.16)(yaml@2.9.1))':
+    dependencies:
+      '@evolu/common': 8.30.0
+      ws: 8.22.0
+    optionalDependencies:
+      oxlint: 1.98.0
+      typescript: 7.0.2
+      vite: 8.4.4(@types/node@26.6.12)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.39.0)(tsx@4.23.16)(yaml@2.9.1)
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
+
+  '@evolu/sqlite-wasm@3.54.1-build4(@evolu/common@8.30.0)':
+    dependencies:
+      '@evolu/common': 8.30.0
+
+  '@evolu/web@3.9.1(@evolu/common@8.30.0)':
+    dependencies:
+      '@evolu/common': 8.30.0
+      '@evolu/sqlite-wasm': 3.54.1-build4(@evolu/common@8.30.0)
+
   '@floating-ui/core@1.6.0':
     dependencies:
       '@floating-ui/utils': 0.2.1
@@ -9463,9 +9574,13 @@ snapshots:
 
   '@neon-rs/load@0.0.4': {}
 
+  '@noble/ciphers@2.4.0': {}
+
   '@noble/ciphers@2.5.0': {}
 
   '@noble/hashes@1.8.0': {}
+
+  '@noble/hashes@2.4.0': {}
 
   '@noble/hashes@2.5.0': {}
 
@@ -10488,6 +10603,10 @@ snapshots:
       nanoid: 5.1.5
       type-fest: 4.41.0
       zod: 3.25.76
+
+  '@scure/bip39@2.4.0':
+    dependencies:
+      '@noble/hashes': 2.4.0
 
   '@shikijs/core@4.6.0':
     dependencies:
@@ -12323,6 +12442,8 @@ snapshots:
 
   kleur@4.1.5: {}
 
+  kysely@0.29.7: {}
+
   leven@3.1.0: {}
 
   libsql@0.5.29:
@@ -12828,6 +12949,8 @@ snapshots:
       inherits: 2.0.4
 
   radix3@1.1.2: {}
+
+  random@5.5.1: {}
 
   react-day-picker@10.0.3(@types/react@19.3.4)(react@18.3.1):
     dependencies:
@@ -14278,6 +14401,8 @@ snapshots:
       strip-ansi: 7.2.0
 
   ws@8.21.0: {}
+
+  ws@8.22.0: {}
 
   ws@8.23.1: {}
 

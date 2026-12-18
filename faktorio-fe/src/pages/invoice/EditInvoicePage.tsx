@@ -1,3 +1,5 @@
+import { useDb } from '@/lib/local-db/DbContext'
+import { seenInvoicesContext } from '@/lib/local-db/seenInvoices'
 import { trpcClient } from '@/lib/trpcClient'
 
 import { ContactComboBox } from './ContactComboBox'
@@ -143,7 +145,11 @@ export const EditInvoicePage = () => {
   })
 
   const [_location, navigate] = useLocation()
-  const updateInvoice = trpcClient.invoices.update.useMutation()
+  const { localDatabase } = useDb()
+  const [seen, setSeen] = useState(() => seenInvoicesContext(localDatabase))
+  const updateInvoice = trpcClient.invoices.update.useMutation({
+    trpc: seen
+  })
   const selectedContactId = form.watch('client_contact_id')
   const contact = contactsQuery.data?.find(
     (contact) => contact.id === selectedContactId
@@ -270,10 +276,6 @@ export const EditInvoicePage = () => {
         0
       )
     : 0
-
-  if (contactsQuery.data?.length === 0) {
-    return null
-  }
 
   const createDefaultInvoiceItem = (order: number) => {
     // New items don't have id, created_at, updated_at, or invoice_id yet
@@ -536,6 +538,7 @@ export const EditInvoicePage = () => {
               disabled={updateInvoice.isPending || !form.formState.isDirty}
               onClick={() => {
                 form.reset(invoice)
+                setSeen(seenInvoicesContext(localDatabase))
               }}
             >
               Zrušit změny

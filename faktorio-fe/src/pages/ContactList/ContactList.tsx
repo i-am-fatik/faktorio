@@ -16,8 +16,11 @@ import {
   TableCell,
   Table
 } from '@/components/ui/table'
+import { useDb } from '@/lib/local-db/DbContext'
+import { seenInvoicesContext } from '@/lib/local-db/seenInvoices'
 import { trpcClient } from '@/lib/trpcClient'
 import { zodResolver } from '@/lib/zodResolver'
+import { isUndefined, omitBy, pick } from 'lodash-es'
 import {
   CompanyRegistry,
   fetchCompanyFromRegistry,
@@ -88,8 +91,11 @@ export const ContactList = () => {
   const upsertMany = trpcClient.contacts.upsertMany.useMutation()
   const update = trpcClient.contacts.update.useMutation()
 
-  const deleteWithInvoices =
-    trpcClient.contacts.deleteWithInvoices.useMutation()
+  const { localDatabase } = useDb()
+  const [seen, setSeen] = useState(() => seenInvoicesContext(localDatabase))
+  const deleteWithInvoices = trpcClient.contacts.deleteWithInvoices.useMutation(
+    { trpc: seen }
+  )
   const params = useParams()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const contactId = params.contactId
@@ -169,6 +175,7 @@ export const ContactList = () => {
     defaultValues: defaults
   })
 
+  const filledFromRegistry = useRef<string[]>([])
   const handleCompanyDataFetched = (
     data: RegistryCompanyData,
     form: UseFormReturn<ContactFormSchema>
@@ -199,6 +206,9 @@ export const ContactList = () => {
         normalizedRegistrationNo
       )
       handleCompanyDataFetched(registryData, form)
+      filledFromRegistry.current = Object.keys(
+        omitBy(registryData, isUndefined)
+      )
       toast.success(
         `Údaje z ${registryLabels[registrySource]} byly úspěšně načteny`
       )
@@ -212,9 +222,17 @@ export const ContactList = () => {
     }
   }
 
+  const openContactId = useRef<string | undefined>(undefined)
   useEffect(() => {
+    const isAlreadyOpen = openContactId.current === params.contactId
+    openContactId.current = contactsQuery.data && params.contactId
     // Only run this effect when contactId changes and we have data
     if (params.contactId && contactsQuery.data) {
+      if (!isAlreadyOpen) {
+        filledFromRegistry.current = []
+      } else if (params.contactId === 'new') {
+        return
+      }
       if (params.contactId === 'new') {
         newForm.reset({
           name: '',
@@ -240,7 +258,16 @@ export const ContactList = () => {
       )
 
       if (contact) {
-        editForm.reset(contact as z.infer<typeof schema>)
+        const keptValues = pick(
+          editForm.getValues(),
+          filledFromRegistry.current
+        )
+        editForm.reset(
+          { ...contact, ...keptValues } as z.infer<typeof schema>,
+          {
+            keepDirtyValues: isAlreadyOpen
+          }
+        )
         setEditDialogOpen(true)
         setNewDialogOpen(false)
       } else {
@@ -468,6 +495,7 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
   // Show delete confirmation dialog
   const handleShowDeleteDialog = (ev: React.MouseEvent) => {
     ev.preventDefault()
+    setSeen(seenInvoicesContext(localDatabase))
     setShowDeleteDialog(true)
   }
 

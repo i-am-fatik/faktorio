@@ -3,15 +3,7 @@ import ReactDOM from 'react-dom/client'
 import App from './App.tsx'
 import './globals.css'
 
-import type { Database } from 'sql.js'
-
 let reactRoot: ReactDOM.Root
-
-declare global {
-  interface Window {
-    sqldb: Database
-  }
-}
 
 export const reactMainRender = async () => {
   const reactRootDiv = document.getElementById('root')
