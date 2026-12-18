@@ -1,0 +1,48 @@
+diff --git a/sql-js/session.cjs b/sql-js/session.cjs
+index 91635e30f903e059fe0a302103ed762edbf251af..bc325d7874c4a02a81f880b11bc6efd76360bd4c 100644
+--- a/sql-js/session.cjs
++++ b/sql-js/session.cjs
+@@ -38,8 +38,8 @@ class SQLJsSession extends import_session.SQLiteSession {
+   }
+   static [import_entity.entityKind] = "SQLJsSession";
+   logger;
+-  prepareQuery(query, fields, executeMethod, isResponseInArrayMode) {
+-    return new PreparedQuery(this.client, query, this.logger, fields, executeMethod, isResponseInArrayMode);
++  prepareQuery(query, fields, executeMethod, isResponseInArrayMode, customResultMapper) {
++    return new PreparedQuery(this.client, query, this.logger, fields, executeMethod, isResponseInArrayMode, customResultMapper);
+   }
+   transaction(transaction, config = {}) {
+     const tx = new SQLJsTransaction("sync", this.dialect, this, this.schema);
+@@ -120,7 +120,7 @@ class PreparedQuery extends import_session.SQLitePreparedQuery {
+     }
+     const row = stmt.get(params);
+     stmt.free();
+-    if (!row || row.length === 0 && fields.length > 0) {
++    if (!row || row.length === 0 && (customResultMapper || fields.length > 0)) {
+       return void 0;
+     }
+     if (customResultMapper) {
+diff --git a/sql-js/session.js b/sql-js/session.js
+index 8b34f6d878ab6de1ce1d445cb0451bbb85603315..ff28dcc79ea62f350010f1f768fb3fcfea70fb26 100644
+--- a/sql-js/session.js
++++ b/sql-js/session.js
+@@ -13,8 +13,8 @@ class SQLJsSession extends SQLiteSession {
+   }
+   static [entityKind] = "SQLJsSession";
+   logger;
+-  prepareQuery(query, fields, executeMethod, isResponseInArrayMode) {
+-    return new PreparedQuery(this.client, query, this.logger, fields, executeMethod, isResponseInArrayMode);
++  prepareQuery(query, fields, executeMethod, isResponseInArrayMode, customResultMapper) {
++    return new PreparedQuery(this.client, query, this.logger, fields, executeMethod, isResponseInArrayMode, customResultMapper);
+   }
+   transaction(transaction, config = {}) {
+     const tx = new SQLJsTransaction("sync", this.dialect, this, this.schema);
+@@ -95,7 +95,7 @@ class PreparedQuery extends PreparedQueryBase {
+     }
+     const row = stmt.get(params);
+     stmt.free();
+-    if (!row || row.length === 0 && fields.length > 0) {
++    if (!row || row.length === 0 && (customResultMapper || fields.length > 0)) {
+       return void 0;
+     }
+     if (customResultMapper) {

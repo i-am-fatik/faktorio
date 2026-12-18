@@ -180,9 +180,13 @@ it('keeps the details of the first device when a new one fills in its own', asyn
   expect(await (await open()).caller.invoicingDetails()).toMatchObject({
     city: 'Kladno',
     vat_no: 'CZ12345678',
-    vat_payer: 0,
+    vat_payer: false,
     logo_url: 'data:image/png;base64,AAAA'
   })
+})
+
+it('answers that own details were never filled in', async () => {
+  expect(await (await open()).caller.invoicingDetails()).toBeNull()
 })
 
 it('keeps the IBAN of the default account when another one is corrected', async () => {

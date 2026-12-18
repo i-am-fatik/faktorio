@@ -139,3 +139,5 @@ minimumReleaseAgeExclude:
 overrides:
   '@cloudflare/workers-types': '^5.20260908.1'
   'drizzle-orm>kysely': '-'
+patchedDependencies:
+  drizzle-orm@0.45.4: patches/drizzle-orm@0.45.4.patch

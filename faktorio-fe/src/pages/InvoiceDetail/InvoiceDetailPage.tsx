@@ -98,8 +98,8 @@ export function useInvoiceQueryByUrlParam(): [
 }
 // TODO here we currently only show the invoice PDF, but we should also show the invoice details
 export const InvoiceDetailPage = () => {
-  const [invoice] = useInvoiceQueryByUrlParam()
-  if (!invoice.id) {
+  const [invoice, invoiceQuery] = useInvoiceQueryByUrlParam()
+  if (invoiceQuery.isError) {
     return (
       <p>
         Tato faktura už neexistuje.{' '}

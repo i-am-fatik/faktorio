@@ -409,13 +409,8 @@ test('tells the user why an invoice was not saved', async ({
   await expect(other.getByText('Faktura smazána.')).toBeVisible({
     timeout: 15_000
   })
-  const messages: string[] = []
-  page.on('dialog', (dialog) => {
-    messages.push(dialog.message())
-    return dialog.accept()
-  })
   await submitPrice(page, '2000')
-  expect(messages).toEqual(['Faktura nebyla nalezena'])
+  await expect(page.getByText('Invoice not found')).toBeVisible()
   await expect(page.getByPlaceholder('Cena/jedn.')).toHaveValue('2000')
 })
 

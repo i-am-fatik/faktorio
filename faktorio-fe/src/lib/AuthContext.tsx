@@ -161,7 +161,7 @@ export const AuthProvider: React.FC<{
     () =>
       new QueryClient({
         defaultOptions: localRun && {
-          queries: { networkMode: 'always' },
+          queries: { networkMode: 'always', retry: false },
           mutations: { networkMode: 'always' }
         }
       })
