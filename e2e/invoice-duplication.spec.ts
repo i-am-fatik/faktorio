@@ -95,8 +95,7 @@ const setup = async (page: Page, bankDetails = euroBankDetails) => {
         ]
       if (procedure === 'invoices.getById')
         json = { ...sourceInvoice, ...bankDetails }
-      if (procedure === 'invoices.lastInvoiceThisYear')
-        json = { number: sourceInvoice.number }
+      if (procedure === 'invoices.nextNumber') json = '2026-002'
       if (procedure === 'invoices.lastInvoice') json = sourceInvoice
       if (procedure === 'invoices.listInvoices') json = [sourceInvoice]
       if (procedure === 'invoices.listShares') json = []

@@ -16,6 +16,7 @@ import {
   client,
   createInvoice,
   createOldDatabase,
+  defaultSupplyYear,
   exportDatabase,
   leaveOldDatabase,
   noisePicture,
@@ -396,14 +397,19 @@ test('hands over an invoice as another device has just saved it', async ({
 test('stops when the number is used on another device', async ({ browser }) => {
   const { first, second, gate, downloads } = await openSharingDevices(browser)
   gate.hold()
-  await syncChange(second, () => createInvoice(second, '2026-001'))
-  await createInvoice(first, '2026-001')
+  await syncChange(second, () =>
+    createInvoice(second, `${defaultSupplyYear}-001`)
+  )
+  await createInvoice(first, `${defaultSupplyYear}-001`)
   await button(first, 'PDF').click()
   await expect(button(first, 'PDF')).toBeDisabled()
   gate.release()
 
   await expect(first.getByText('Nejdřív jednu z nich')).toBeVisible()
-  const renumber = button(first, 'Přečíslovat na 2026-002').first()
+  const renumber = button(
+    first,
+    `Přečíslovat na ${defaultSupplyYear}-002`
+  ).first()
   await expect(renumber).toBeInViewport()
   await button(first, 'ISDOC').click()
   await expect(first.getByText('Nejdřív jednu z nich')).toHaveCount(2)
@@ -412,6 +418,30 @@ test('stops when the number is used on another device', async ({ browser }) => {
   await renumber.click()
   await expect(renumber).toBeHidden()
   await download(first, 'PDF')
+  gate.close()
+})
+
+test('offers the next number of the day when the number is used on another device', async ({
+  browser
+}) => {
+  const { first, second, gate } = await openSharingDevices(browser)
+  await first.goto(`${origin}/my-details`)
+  await first.getByLabel('Formát čísla faktury').fill('{YYYY}-{MM}-{DD}-{N}')
+  await button(first, 'Uložit').click()
+  await expect(first.getByText('Údaje byly úspěšně uloženy')).toBeVisible()
+  await first.goto(`${origin}/new-invoice`)
+  const offered = first.getByLabel('Číslo faktury')
+  await expect(offered).toHaveValue(/^\d{4}-\d\d-\d\d-1$/)
+  const number = await offered.inputValue()
+  gate.hold()
+  await syncChange(second, () => createInvoice(second, number))
+  await createInvoice(first, number)
+  gate.release()
+
+  const nextOfTheDay = number.replace(/1$/, '2')
+  await expect(
+    button(first, `Přečíslovat na ${nextOfTheDay}`).first()
+  ).toBeVisible()
   gate.close()
 })
 

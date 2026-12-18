@@ -130,8 +130,11 @@ const setup = async (page: Page) => {
           }
         ]
       if (procedure === 'invoices.getById') json = sourceInvoice
-      if (procedure === 'invoices.lastInvoiceThisYear')
-        json = { number: '2026-009' }
+      if (procedure === 'invoices.nextNumber')
+        json =
+          inputs[index].json.taxable_fulfillment_due === '2026-09-30'
+            ? '2026-010'
+            : '2026-011'
       if (procedure === 'invoices.lastInvoice') json = sourceInvoice
       if (procedure === 'invoices.listShares') json = []
       if (procedure === 'invoices.getExchangeRate') json = 24.5
@@ -216,9 +219,16 @@ test('saves reusable descriptions and creates a repeat invoice with fresh dates 
   ).toBeVisible()
   await dialog.getByRole('button', { name: 'Použít', exact: true }).click()
   await expect(dialog).not.toBeVisible()
-  await expect(page.getByLabel('Číslo faktury', { exact: true })).toHaveValue(
-    '2026-010'
-  )
+  const number = page.getByLabel('Číslo faktury', { exact: true })
+  await expect(number).toHaveValue('2026-010')
+  const supplied = page
+    .getByText('Datum zdanitelného plnění', { exact: true })
+    .locator('..')
+    .getByRole('textbox')
+  await supplied.fill('2026-08-31')
+  await expect(number).toHaveValue('2026-011')
+  await supplied.fill('2026-09-30')
+  await expect(number).toHaveValue('2026-010')
   await expect(
     page.getByLabel('Popis položky', { exact: true }).first()
   ).toHaveValue('Services September / October')

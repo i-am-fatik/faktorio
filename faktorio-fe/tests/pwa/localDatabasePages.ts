@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import dayjs from 'dayjs'
 import initSqlJs from 'sql.js'
 import { build, preview } from 'vite'
 
@@ -11,6 +12,8 @@ const migrations = fileURLToPath(
   new URL('../../../faktorio-db/drizzle/', import.meta.url)
 )
 const outDir = path.join(tmpdir(), 'faktorio-local-database')
+export const defaultSupplyYear = dayjs().subtract(1, 'month').year()
+
 export const fileName = 'firma.sqlite'
 export const apiHost = 'api.example.test'
 export const client = 'Odběratel Alfa'

@@ -162,7 +162,7 @@ export const InvoiceConflict = ({ invoiceId }: { invoiceId: string }) => {
                       >
                         Nechat obě, verze {index + 1} dostane číslo{' '}
                         {localDatabase.nextFreeNumber(
-                          String(version.document.number)
+                          String(version.document.taxable_fulfillment_due)
                         )}
                       </Button>
                     )}

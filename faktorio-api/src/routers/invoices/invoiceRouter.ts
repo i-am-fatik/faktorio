@@ -458,7 +458,7 @@ export const invoiceRouter = trpcContext.router({
     }),
 
   /**
-   * used to get the last invoice number for the current year, to suggest the next invoice number when creating a new invoice
+   * used to get the last invoice number for the current year
    */
   lastInvoiceThisYear: protectedProc.query(async ({ ctx }) => {
     const currentYear = djs().format('YYYY')

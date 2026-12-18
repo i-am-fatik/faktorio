@@ -632,15 +632,15 @@ it('shows a version that was stored while the database was being opened', async 
 })
 
 it.each([
-  ['2026-001', '2026-003'],
-  ['2025-010', '2025-001'],
-  ['FV1', 'FV1'],
-  ['A', 'A1'],
-  ['001/2026', '002/2026']
-])('offers the next free number after %s', async (number, next) => {
-  const { alfa, here } = await openInTwoPlaces()
-  await here.caller.invoices.create(testInvoice(alfa, '2026-002'))
-  await here.caller.invoices.create(testInvoice(alfa, '001/2026'))
-  await here.saveChanges()
-  expect(here.nextFreeNumber(number)).toBe(next)
-})
+  [undefined, '2026-002', '2026-003'],
+  ['{YYYY}-{MM}-{DD}-{N}', '2026-12-01-1', '2026-12-01-2']
+])(
+  'offers an invoice in the format %s numbered %s the free number %s',
+  async (invoice_number_format, number, next) => {
+    const { alfa, here } = await openInTwoPlaces()
+    await fillInvoicingDetails(here, { invoice_number_format })
+    await here.caller.invoices.create(testInvoice(alfa, number))
+    await here.saveChanges()
+    expect(here.nextFreeNumber('2026-12-01')).toBe(next)
+  }
+)

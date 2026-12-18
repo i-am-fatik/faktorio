@@ -19,7 +19,7 @@ import {
   invoiceItemFormSchema,
   type UserBankAccountSelectType
 } from 'faktorio-api/src/zodDbSchemas'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Center } from '../../components/Center'
 import { useLocation, useSearchParams } from 'wouter'
 import {
@@ -124,8 +124,6 @@ type Contact = RouterOutputs['contacts']['all'][number]
 export const NewInvoicePage = () => {
   const [searchParams] = useSearchParams()
   const duplicateFromInvoiceId = searchParams.get('duplicateFrom')
-  const [lastInvoice] =
-    trpcClient.invoices.lastInvoiceThisYear.useSuspenseQuery()
   const invoiceToDuplicateQuery = trpcClient.invoices.getById.useQuery(
     { id: duplicateFromInvoiceId ?? '' },
     { enabled: !!duplicateFromInvoiceId, throwOnError: true }
@@ -149,10 +147,7 @@ export const NewInvoicePage = () => {
     enabled: isTemplateDialogOpen
   })
 
-  const invoiceOrdinal =
-    parseInt(lastInvoice?.number?.split('-')[1] ?? '0', 10) + 1
-  const nextInvoiceNumber = `${djs().format('YYYY')}-${invoiceOrdinal.toString().padStart(3, '0')}`
-  const formSchema = getInvoiceCreateSchema(nextInvoiceNumber)
+  const formSchema = getInvoiceCreateSchema('')
     .omit({
       client_contact_id: true
     })
@@ -205,7 +200,6 @@ export const NewInvoicePage = () => {
 
     form.reset({
       ...form.getValues(),
-      number: nextInvoiceNumber,
       currency: invoiceToDuplicate.currency,
       issued_on: shiftDateToCurrentMonth(invoiceToDuplicate.issued_on),
       taxable_fulfillment_due: shiftDateToCurrentMonth(
@@ -322,6 +316,20 @@ export const NewInvoicePage = () => {
   const invoiceItems = form.watch('items')
   const currency = form.watch('currency')
   const taxableFulfillmentDue = form.watch('taxable_fulfillment_due')
+  const offeredNumber = trpcClient.invoices.nextNumber.useQuery(
+    { taxable_fulfillment_due: taxableFulfillmentDue },
+    { enabled: Boolean(taxableFulfillmentDue) }
+  )
+  const lastOfferedNumber = useRef(formDefaultValues.number)
+  useEffect(() => {
+    if (
+      offeredNumber.data &&
+      form.getValues('number') === lastOfferedNumber.current
+    ) {
+      form.setValue('number', offeredNumber.data)
+      lastOfferedNumber.current = offeredNumber.data
+    }
+  }, [offeredNumber.data])
 
   useExchangeRate({ currency, taxableFulfillmentDue, form })
 

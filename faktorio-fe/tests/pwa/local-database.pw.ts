@@ -6,6 +6,7 @@ import {
   client,
   createInvoice,
   createOldDatabase,
+  defaultSupplyYear,
   exportDatabase,
   description,
   fileName,
@@ -20,6 +21,7 @@ import {
   submitPrice
 } from './localDatabasePages'
 
+const year = new Date().getFullYear()
 const registeredCompany = {
   ico: '12345678',
   obchodniJmeno: 'Registr s.r.o.',
@@ -352,7 +354,7 @@ test('lets the user decide between two versions of an invoice', async ({
   page
 }) => {
   await leaveOldDatabase(page, await createOldDatabase())
-  await createInvoice(page, '2026-001')
+  await createInvoice(page, `${defaultSupplyYear}-001`)
   const other = await context.newPage()
   await editInBothTabs([page, other], ['3000', '2000'])
   const [notice, otherNotice] = [page, other].map((tab) =>
@@ -368,28 +370,35 @@ test('lets the user decide between two versions of an invoice', async ({
   await page.goto(`${origin}/invoices`)
   await page.getByRole('link', { name: 'Porovnat verze' }).click()
   await page
-    .getByRole('button', { name: 'Nechat obě, verze 2 dostane číslo 2026-002' })
+    .getByRole('button', {
+      name: `Nechat obě, verze 2 dostane číslo ${defaultSupplyYear}-002`
+    })
     .click()
   await expect(notice).toBeHidden()
   await page.goto(`${origin}/invoices`)
-  await expect(page.getByRole('link', { name: '2026-001' })).toBeVisible()
-  await expect(page.getByRole('link', { name: '2026-002' })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: `${defaultSupplyYear}-001` })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: `${defaultSupplyYear}-002` })
+  ).toBeVisible()
 })
 
 test('offers a free number to invoices that share one', async ({ page }) => {
   await leaveOldDatabase(
     page,
-    await createOldDatabase(['2026-002', '2026-002'])
+    await createOldDatabase([`${year}-002`, `${year}-002`])
   )
   await page.goto(`${origin}/invoices`)
-  await expect(page.getByText('Číslo 2026-002 má víc faktur')).toBeVisible()
+  const notice = page.getByText(`Číslo ${year}-002 má víc faktur`)
+  await expect(notice).toBeVisible()
   await page
-    .getByRole('button', { name: 'Přečíslovat na 2026-003' })
+    .getByRole('button', { name: `Přečíslovat na ${year}-003` })
     .first()
     .click()
-  await expect(page.getByText('Číslo 2026-002 má víc faktur')).toBeHidden()
-  await expect(page.getByRole('link', { name: '2026-002' })).toBeVisible()
-  await expect(page.getByRole('link', { name: '2026-003' })).toBeVisible()
+  await expect(notice).toBeHidden()
+  await expect(page.getByRole('link', { name: `${year}-002` })).toBeVisible()
+  await expect(page.getByRole('link', { name: `${year}-003` })).toBeVisible()
 })
 
 test('tells the user why an invoice was not saved', async ({
@@ -1033,7 +1042,6 @@ test('opens an old database that was never written to', async ({ page }) => {
 test('numbers invoices in the format chosen in own details', async ({
   page
 }) => {
-  const year = new Date().getFullYear()
   const database = new (await initSqlJs()).Database(
     new Uint8Array(await createOldDatabase([`${year}-001`]))
   )
@@ -1057,6 +1065,31 @@ test('numbers invoices in the format chosen in own details', async ({
   ).toBeVisible()
   await saveDetails(page)
   await expect(format).toHaveValue('{YYYY}-{MM}-{DD}-{N}')
+})
+
+test('offers a new invoice the next number of its supply date', async ({
+  page
+}) => {
+  await leaveOldDatabase(page, await createOldDatabase(['2026-01-31-1']))
+  await page.goto(`${origin}/my-details`)
+  await page.getByLabel('Formát čísla faktury').fill('{YYYY}-{MM}-{DD}-{N}')
+  await saveDetails(page)
+  await page.goto(`${origin}/new-invoice`)
+  const dateField = (label: string) =>
+    page.getByText(label, { exact: true }).locator('..').getByRole('textbox')
+  const supplied = dateField('Datum zdanitelného plnění')
+  const issued = dateField('Datum vystavení faktury')
+  const number = page.getByLabel('Číslo faktury')
+  const issuedOn = await issued.inputValue()
+  await expect(number).toHaveValue(`${await supplied.inputValue()}-1`)
+
+  await supplied.fill('2026-01-31')
+  await expect(number).toHaveValue('2026-01-31-2')
+  await expect(issued).toHaveValue(issuedOn)
+  await number.fill('FV-7')
+  await supplied.fill('2026-01-15')
+  await page.waitForTimeout(500)
+  await expect(number).toHaveValue('FV-7')
 })
 
 test('works in one tab when the browser cannot share a database between tabs', async ({

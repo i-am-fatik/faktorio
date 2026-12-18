@@ -40,12 +40,14 @@ export const SharedNumbers = ({ number }: { number?: string }) => {
   return (
     <>
       {map(groupBy(shown, 'number'), (invoices, number) => {
-        const freeNumber = localDatabase.nextFreeNumber(number)
+        const freeNumbers = invoices.map(({ taxable_fulfillment_due }) =>
+          localDatabase.nextFreeNumber(taxable_fulfillment_due)
+        )
         return (
           <Alert key={number} className="border-warning-line">
             <AlertTitle>Číslo {number} má víc faktur</AlertTitle>
             <AlertDescription>
-              {invoices.map(({ id, client_name, total, currency }) => (
+              {invoices.map(({ id, client_name, total, currency }, index) => (
                 <div key={id} className="flex flex-wrap items-center gap-2">
                   <Link href={`/invoices/${id}`} className="underline">
                     {client_name}, {formatMoney(total, currency)}
@@ -55,10 +57,12 @@ export const SharedNumbers = ({ number }: { number?: string }) => {
                     variant="outline"
                     disabled={isStoring}
                     onClick={() =>
-                      store(() => localDatabase.renumber(id, freeNumber))
+                      store(() =>
+                        localDatabase.renumber(id, freeNumbers[index])
+                      )
                     }
                   >
-                    Přečíslovat na {freeNumber}
+                    Přečíslovat na {freeNumbers[index]}
                   </Button>
                 </div>
               ))}

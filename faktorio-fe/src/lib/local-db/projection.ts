@@ -2,6 +2,7 @@ import { createQueryBuilder, sqliteTrue } from '@evolu/common'
 import type { invoicesTb, UserSelectType } from 'faktorio-db/schema'
 import { compact, difference, isEmpty, without, zipObject } from 'lodash-es'
 import type { Database } from 'sql.js'
+import { nextInvoiceNumber } from 'faktorio-api/src/routers/invoices/invoiceNumber'
 import { evoluSchema, type LocalEvolu, type Row } from './evoluSchema'
 import {
   prepareDatabase,
@@ -48,7 +49,12 @@ const loadRows = async (evolu: LocalEvolu, table: StoredTable) =>
 
 type SharedNumber = Pick<
   typeof invoicesTb.$inferSelect,
-  'id' | 'number' | 'client_name' | 'total' | 'currency'
+  | 'id'
+  | 'number'
+  | 'client_name'
+  | 'total'
+  | 'currency'
+  | 'taxable_fulfillment_due'
 >
 
 export const openProjection = async (
@@ -166,13 +172,19 @@ export const openProjection = async (
       ])
     )
 
-  const nextFreeNumber = (number: string) =>
-    numberAfter(
-      number,
+  const nextFreeNumber = (supplyDate: string) => {
+    const [details] = select(
+      database,
+      'SELECT invoice_number_format FROM user_invoicing_detail'
+    )
+    return nextInvoiceNumber(
+      details?.invoice_number_format as string | null | undefined,
+      supplyDate,
       [...invoices.values()].flatMap(({ currentVersions }) =>
         currentVersions.map(({ document }) => String(document.number))
       )
     )
+  }
 
   const findConflicts = () =>
     [...invoices.values()]
@@ -185,7 +197,8 @@ export const openProjection = async (
   const findSharedNumbers = () =>
     select(
       database,
-      `SELECT id, number, client_name, total, currency FROM invoice
+      `SELECT id, number, client_name, total, currency, taxable_fulfillment_due
+       FROM invoice
        WHERE number IN (
          SELECT number FROM invoice GROUP BY number HAVING count(*) > 1
        ) ORDER BY number`
@@ -203,7 +216,7 @@ export const openProjection = async (
     write(() => {
       const copy = changesForCopy(
         separated,
-        nextFreeNumber(String(separated.document.number))
+        nextFreeNumber(String(separated.document.taxable_fulfillment_due))
       )
       const copyId = String(copy.originalId)
       const copies: Change[] = invoices.has(copyId)
@@ -253,16 +266,4 @@ export const openProjection = async (
     renumber,
     exportAndClose
   }
-}
-
-const numberAfter = (number: string, usedNumbers: string[]) => {
-  const [, series, ordinal, year = ''] = number.match(
-    /^(.*?)(\d*)(\/20\d\d)?$/
-  )!
-  const usedOrdinals = usedNumbers
-    .filter((used) => used.startsWith(series) && used.endsWith(year))
-    .map((used) => used.slice(series.length, used.length - year.length))
-    .filter((used) => /^\d+$/.test(used))
-  const next = Math.max(0, ...usedOrdinals.map(Number)) + 1
-  return series + String(next).padStart(ordinal.length, '0') + year
 }
