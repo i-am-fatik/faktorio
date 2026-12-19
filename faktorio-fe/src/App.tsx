@@ -1,12 +1,12 @@
 import { lazy, Suspense } from 'react'
 import { ThemeProvider } from 'next-themes'
-import { Route, Switch } from 'wouter'
+import { Redirect, Route, Switch } from 'wouter'
 // Create Document Component
 import { LandingPage } from './pages/LandingPage'
 import { SpinnerContainer } from './components/SpinnerContainer'
 import { Toaster } from '@/components/ui/sonner'
 import { useUser } from './lib/AuthContext'
-import { AuthProvider, useAuth } from './lib/AuthContext'
+import { accountsOffered, AuthProvider, useAuth } from './lib/AuthContext'
 import { DbProvider, useDb } from './lib/local-db/DbContext'
 
 import { ErrorBoundary } from './ErrorBoundary'
@@ -50,6 +50,9 @@ const SharedInvoicePage = lazy(() =>
   import('@/pages/SharedInvoicePage').then((m) => ({ default: m.SharedInvoicePage }))
 )
 
+const RedirectToLocalDbs = () => <Redirect to="/local-dbs" replace />
+const StartPage = accountsOffered ? LandingPage : RedirectToLocalDbs
+
 function AppContent() {
   const { isLoaded } = useUser()
   const { isSignedIn } = useAuth()
@@ -73,16 +76,25 @@ function AppContent() {
                 <Switch>
                   <Route
                     path="/"
-                    component={isSignedIn ? InvoiceListPage : LandingPage}
+                    component={isSignedIn ? InvoiceListPage : StartPage}
                   />
-                  <Route path="/login" component={LoginPage} />
+                  <Route
+                    path="/login"
+                    component={accountsOffered ? LoginPage : RedirectToLocalDbs}
+                  />
                   <Route path="/local-dbs" component={LocalDbManagementPage} />
-                  <Route path="/signup" component={SignupPage} />
+                  <Route
+                    path="/signup"
+                    component={accountsOffered ? SignupPage : RedirectToLocalDbs}
+                  />
                   <Route
                     path="/request-password-reset"
-                    component={RequestPasswordResetPage}
+                    component={accountsOffered ? RequestPasswordResetPage : RedirectToLocalDbs}
                   />
-                  <Route path="/reset-password" component={ResetPasswordPage} />
+                  <Route
+                    path="/reset-password"
+                    component={accountsOffered ? ResetPasswordPage : RedirectToLocalDbs}
+                  />
                   <Route path="/manifest">{() => <ManifestPage />}</Route>
                   <Route path="/privacy">{() => <PrivacyPage />}</Route>
                   <Route path="/terms-of-service">

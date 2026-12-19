@@ -284,7 +284,7 @@ test('downloads Evolu only for a local database', async ({ page }) => {
       evoluFiles.push(request.url())
     }
   })
-  await page.goto(origin)
+  await page.goto(`${origin}/privacy`)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await page.waitForLoadState('networkidle')
   expect(evoluFiles).toEqual([])
@@ -885,8 +885,8 @@ test('says that a database did not open and sends nothing', async ({
   await expect(error).toBeVisible()
   await startImport(page, 'druha.sqlite', await createOldDatabase())
   await expect(page.getByText('byla úspěšně importována')).toBeVisible()
-  await page.getByRole('link', { name: 'Přihlásit se' }).click()
-  await expect(page.getByLabel('Heslo')).toBeVisible()
+  await goInsideApp(page, '/privacy')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await page.goBack()
   await expect(page.getByText('druha.sqlite')).toBeVisible()
   await expect(error).toBeHidden()
@@ -1037,6 +1037,38 @@ test('opens an old database that was never written to', async ({ page }) => {
   await leaveOldDatabase(page, [])
   await page.goto(`${origin}/invoices`)
   await expect(page.getByLabel('Rok')).toBeVisible()
+})
+
+test('leads to the local databases instead of accounts on a server', async ({
+  page
+}) => {
+  const accountLinks = page.getByRole('link', {
+    name: /Přihlásit se|Registrovat/
+  })
+  for (const address of [
+    '/',
+    '/login',
+    '/signup',
+    '/request-password-reset',
+    '/reset-password'
+  ]) {
+    await page.goto(`${origin}${address}`)
+    await expect(page.getByPlaceholder('Zadejte název databáze')).toBeVisible()
+    await expect(page).toHaveURL(`${origin}/local-dbs`)
+    await expect(accountLinks).toHaveCount(0)
+  }
+  await page.goto(`${origin}/privacy`)
+  await page.getByRole('link', { name: 'Faktorio', exact: true }).click()
+  await expect(page).toHaveURL(`${origin}/local-dbs`)
+})
+
+test('shows the invoices of an open database at the start', async ({
+  page
+}) => {
+  await leaveOldDatabase(page, [])
+  await page.goto(origin)
+  await expect(page.getByLabel('Rok')).toBeVisible()
+  await expect(page).toHaveURL(`${origin}/`)
 })
 
 test('numbers invoices in the format chosen in own details', async ({

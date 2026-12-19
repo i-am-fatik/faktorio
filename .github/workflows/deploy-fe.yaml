@@ -33,6 +33,7 @@ jobs:
         working-directory: ./faktorio-fe
         env:
           VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_ACCOUNTS: 'true'
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
           VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
         run: pnpm build

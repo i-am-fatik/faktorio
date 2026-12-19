@@ -18,7 +18,7 @@ import {
   Users,
   Receipt
 } from 'lucide-react'
-import { useAuth } from '../lib/AuthContext'
+import { accountsOffered, useAuth } from '../lib/AuthContext'
 import { SyncStatus } from './SyncStatus'
 import { ThemeToggle } from './ThemeToggle'
 import { useState } from 'react'
@@ -333,20 +333,24 @@ export const Header = () => {
           </>
         ) : (
           <>
-            <ButtonLink
-              href="/login"
-              variant="link"
-              className="text-sm font-medium hover:underline underline-offset-4"
-            >
-              Přihlásit se
-            </ButtonLink>
-            <ButtonLink
-              href="/signup"
-              variant="default"
-              className="text-sm font-medium"
-            >
-              Registrovat
-            </ButtonLink>
+            {accountsOffered && (
+              <>
+                <ButtonLink
+                  href="/login"
+                  variant="link"
+                  className="text-sm font-medium hover:underline underline-offset-4"
+                >
+                  Přihlásit se
+                </ButtonLink>
+                <ButtonLink
+                  href="/signup"
+                  variant="default"
+                  className="text-sm font-medium"
+                >
+                  Registrovat
+                </ButtonLink>
+              </>
+            )}
             <ThemeToggle className="rounded-full" />
           </>
         )}

@@ -90,6 +90,7 @@ export default defineConfig({
 
   webServer: {
     command: 'pnpm run dev:e2e',
+    env: { VITE_ACCOUNTS: 'true' },
     port: 5173,
     reuseExistingServer: !process.env.CI,
     timeout: isCI ? 60000 : 30000, // Increased timeout for CI, and slightly for local

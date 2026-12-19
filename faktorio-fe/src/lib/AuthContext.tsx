@@ -15,6 +15,7 @@ import { useLocation } from 'wouter'
 
 import type { OpenDatabase } from './local-db/DbContext'
 const VITE_API_URL = import.meta.env.VITE_API_URL
+export const accountsOffered = import.meta.env.VITE_ACCOUNTS === 'true'
 
 if (!VITE_API_URL) {
   throw new Error('VITE_API_URL must be defined')

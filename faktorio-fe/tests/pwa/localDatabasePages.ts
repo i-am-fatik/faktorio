@@ -33,6 +33,7 @@ export let origin: string
 
 export const serveFrontend = async () => {
   process.env.VITE_API_URL = `https://${apiHost}/trpc`
+  process.env.VITE_ACCOUNTS = 'false'
   process.chdir(frontend)
   await build({ logLevel: 'silent', build: { outDir, emptyOutDir: true } })
   const server = await preview({
