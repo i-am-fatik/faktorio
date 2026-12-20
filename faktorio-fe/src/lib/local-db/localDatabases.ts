@@ -39,6 +39,7 @@ import {
   forgetSync,
   openSync,
   rememberRelay,
+  rememberRestored,
   rememberSharing
 } from './sync'
 
@@ -324,6 +325,7 @@ export const addSharedDatabase = (
     }
     rememberRelay(ownerId, relayAddress)
     rememberSharing(ownerId)
+    rememberRestored(ownerId)
     rememberPhraseSaved(ownerId)
     await storeOwner(secret, NonEmptyTrimmedString100.orThrow(name))
   })

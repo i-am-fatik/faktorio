@@ -36,7 +36,7 @@ import {
   subscribeToServers
 } from './syncServers'
 
-export const defaultRelay =
+export const defaultRelay: string =
   import.meta.env.VITE_SYNC_SERVER || 'wss://evolu.agora.gripe'
 
 export const connectToRelays = (
@@ -95,6 +95,7 @@ const relayKey = (ownerId: OwnerId) => `faktorio_relay_${ownerId}`
 const lastSyncedWriteKey = (ownerId: OwnerId) =>
   `faktorio_last_synced_write_${ownerId}`
 const syncTimesKey = (ownerId: OwnerId) => `faktorio_sync_times_${ownerId}`
+const restoredKey = (ownerId: OwnerId) => `faktorio_restored_${ownerId}`
 
 type DeviceStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
@@ -104,7 +105,13 @@ export const rememberSharing = (
   storage: DeviceStorage = localStorage
 ) => storage.setItem(lastSyncedWriteKey(ownerId), beforeAllWrites)
 
+export const rememberRestored = (
+  ownerId: OwnerId,
+  storage: DeviceStorage = localStorage
+) => storage.setItem(restoredKey(ownerId), 'true')
+
 export const forgetSync = (ownerId: OwnerId) => {
+  localStorage.removeItem(restoredKey(ownerId))
   localStorage.removeItem(relayKey(ownerId))
   localStorage.removeItem(lastSyncedWriteKey(ownerId))
   localStorage.removeItem(syncTimesKey(ownerId))
@@ -228,6 +235,16 @@ export const openSync = async (
   }
 
   const isSynced = () => status.get().type === 'Synced'
+  const serverHeldNothing = createStore(false)
+  const tellIfServerHeldNothing = async () => {
+    if (storage.getItem(restoredKey(ownerId)) !== null) {
+      storage.removeItem(restoredKey(ownerId))
+      serverHeldNothing.set(
+        (await findNewestWrite(evolu)) === undefined &&
+          !(await hasPostponedChanges(evolu))
+      )
+    }
+  }
   const readLastSyncedWrite = () => storage.getItem(lastSyncedWriteKey(ownerId))
   const isShared = () => relay.get() !== null || readLastSyncedWrite() !== null
   const rememberLastSyncedWrite = async () => {
@@ -301,6 +318,7 @@ export const openSync = async (
       )
       await rememberLastSyncedWrite()
       if (isSynced()) {
+        await tellIfServerHeldNothing()
         await storeFirstServer()
       }
     }
@@ -325,6 +343,7 @@ export const openSync = async (
     relay,
     servers,
     status,
+    serverHeldNothing,
     findProvisionalNumbers,
     turnOn,
     turnOff,

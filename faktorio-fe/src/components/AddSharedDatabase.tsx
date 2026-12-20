@@ -33,7 +33,11 @@ export const AddSharedDatabase = ({
 
   return (
     <form onSubmit={add} className="space-y-2">
-      <h3 className="text-xl">Přidat databázi z jiného zařízení</h3>
+      <h3 className="text-xl">Obnovit databázi z obnovovací fráze</h3>
+      <p className="text-sm text-fg-subtle">
+        Po ztrátě zařízení vrátíte data ze synchronizačního serveru. Stejně
+        přidáte databázi i na další zařízení.
+      </p>
       <Label htmlFor="shared-database-name">Název v tomto zařízení</Label>
       <Input {...inputProps('name')} />
       <Label htmlFor="shared-database-phrase">Obnovovací fráze</Label>
@@ -47,7 +51,7 @@ export const AddSharedDatabase = ({
         placeholder={defaultRelay}
       />
       <Button type="submit" disabled={isAdding}>
-        {isAdding ? 'Přidávám...' : 'Přidat databázi'}
+        {isAdding ? 'Obnovuji...' : 'Obnovit databázi'}
       </Button>
     </form>
   )
