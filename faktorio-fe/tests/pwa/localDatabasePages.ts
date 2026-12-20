@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import dayjs from 'dayjs'
 import initSqlJs from 'sql.js'
 import { build, preview } from 'vite'
+import { findFreePort } from '../../src/lib/local-db/openTestRelay'
 
 const frontend = fileURLToPath(new URL('../../', import.meta.url))
 const migrations = fileURLToPath(
@@ -30,10 +31,13 @@ const localUser = {
   updatedAt: '2026-12-01T00:00:00.000Z'
 }
 export let origin: string
+export let defaultServerPort: number
 
 export const serveFrontend = async () => {
+  defaultServerPort = await findFreePort()
   process.env.VITE_API_URL = `https://${apiHost}/trpc`
   process.env.VITE_ACCOUNTS = 'false'
+  process.env.VITE_SYNC_SERVER = `ws://localhost:${defaultServerPort}/`
   process.chdir(frontend)
   await build({ logLevel: 'silent', build: { outDir, emptyOutDir: true } })
   const server = await preview({
@@ -118,6 +122,10 @@ export const stayOnDevice = async (context: BrowserContext) => {
       return route.abort()
     }
   )
+  await context.routeWebSocket(/evolu\.agora\.gripe/, (socket) => {
+    sentElsewhere.push(socket.url())
+    return socket.close()
+  })
   return sentElsewhere
 }
 

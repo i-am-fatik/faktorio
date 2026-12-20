@@ -16,6 +16,7 @@ import {
   client,
   createInvoice,
   createOldDatabase,
+  defaultServerPort,
   defaultSupplyYear,
   exportDatabase,
   leaveOldDatabase,
@@ -119,6 +120,12 @@ const addSharedDatabase = async (
   await page.getByRole('button', { name: 'Přidat databázi' }).click()
 }
 
+const createDatabase = async (page: Page, name: string) => {
+  await page.getByPlaceholder('Zadejte název databáze').fill(name)
+  await button(page, 'Vytvořit .sqlite').click()
+  await expect(page.getByText(`Aktivní databáze: ${name}.sqlite`)).toBeVisible()
+}
+
 const openSharedDatabase = async (page: Page, phrase: string) => {
   await addSharedDatabase(page, 'druhe', phrase)
   await expect(page.getByText('Aktivní databáze:')).toBeVisible()
@@ -189,13 +196,96 @@ test('offers the relay of the application in both forms', async ({
   })
   await expect(addresses).toHaveCount(2)
   for (const address of await addresses.all()) {
-    await expect(address).toHaveValue('wss://evolu.agora.gripe')
+    await expect(address).toHaveValue(`ws://localhost:${defaultServerPort}/`)
   }
 
   await shareDatabase(page)
   await page.reload()
   await expect(serverRow(page, relay.url)).toContainText('Hlavní')
   await page.context().close()
+})
+
+test('syncs a created database through the default server from the start', async ({
+  browser
+}) => {
+  const defaultServer = await openTestRelay(defaultServerPort)
+  const { page } = await openDevice(browser)
+  await page.goto(`${origin}/local-dbs`)
+  await expect(page.getByLabel('Celé jméno')).toHaveValue('uzivatel')
+  await createDatabase(page, 'nova')
+  const row = serverRow(page, defaultServer.url)
+  await expect(row).toContainText('Hlavní')
+  await expect(row).toContainText('Stav: synchronizováno')
+  await expect(button(page, 'Vypnout synchronizaci')).toBeVisible()
+  await expect(
+    page.getByText('po ztrátě zařízení vrátíte data ze synchronizačního')
+  ).toBeVisible()
+  await page.goto(`${origin}/contacts`)
+  await expect(
+    page.getByText('Bez ní vám po ztrátě zařízení data nikdo neobnoví.')
+  ).toBeVisible()
+  await expect(button(page, 'Synchronizovat se serverem')).toBeHidden()
+  await page.context().close()
+  await defaultServer.stop()
+})
+
+test('syncs a database created offline once the device connects', async ({
+  browser
+}) => {
+  const { page } = await openDevice(browser)
+  await page.goto(`${origin}/local-dbs`)
+  await page.waitForFunction(() => navigator.serviceWorker.controller)
+  await expect(page.getByText('Nebyly nalezeny žádné')).toBeVisible()
+  await page.context().setOffline(true)
+  await page.waitForFunction(() => !navigator.onLine)
+  await createDatabase(page, 'nova')
+  const defaultServer = await openTestRelay(defaultServerPort)
+  const row = serverRow(page, defaultServer.url)
+  await expect(row).toContainText('Hlavní')
+  await expect(row).not.toContainText('Stav: synchronizováno')
+  await page.context().setOffline(false)
+  await expect(row).toContainText('Stav: synchronizováno', { timeout: 30_000 })
+  await page.context().close()
+  await defaultServer.stop()
+})
+
+test('leaves an imported database without sync until the user turns it on', async ({
+  browser
+}) => {
+  const defaultServer = await openTestRelay(defaultServerPort)
+  const { page } = await openDevice(browser)
+  await page.goto(`${origin}/local-dbs`)
+  await page.getByLabel('Importovat databázi (.sqlite)').setInputFiles({
+    name: 'import.sqlite',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from(await createOldDatabase())
+  })
+  await expect(page.getByText('byla úspěšně importována')).toBeVisible()
+  await button(page, 'Načíst').click()
+  const notSynced = page.getByText(
+    'Databáze se nesynchronizuje, takže fráze obnoví jen to, co se dostalo na synchronizační server.'
+  )
+  await expect(notSynced).toBeVisible()
+  await expect(button(page, 'Zapnout synchronizaci')).toBeVisible()
+
+  await page.goto(`${origin}/contacts`)
+  await expect(notSynced).toBeVisible()
+  await button(page, 'Synchronizovat se serverem').click()
+  await expect(
+    page.getByText('Bez ní vám po ztrátě zařízení data nikdo neobnoví.')
+  ).toBeVisible()
+  await page.goto(`${origin}/local-dbs`)
+  await expect(serverRow(page, defaultServer.url)).toContainText(
+    'Stav: synchronizováno'
+  )
+  await button(page, 'Vypnout synchronizaci').click()
+  await expect(notSynced).toBeVisible()
+  await button(page, 'Synchronizovat se serverem').click()
+  await expect(
+    page.getByText('po ztrátě zařízení vrátíte data ze synchronizačního')
+  ).toBeVisible()
+  await page.context().close()
+  await defaultServer.stop()
 })
 
 test('refuses a wrong phrase and a database that is already there', async ({

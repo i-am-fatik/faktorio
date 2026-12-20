@@ -6,9 +6,11 @@ import type { LocalDatabase } from '@/lib/local-db/localDatabases'
 export const RecoveryPhrase = ({
   words,
   isSaved,
-  confirmSaved
-}: LocalDatabase['recoveryPhrase']) => {
+  confirmSaved,
+  sync
+}: LocalDatabase['recoveryPhrase'] & Pick<LocalDatabase, 'sync'>) => {
   const isPhraseSaved = useSyncExternalStore(isSaved.subscribe, isSaved.get)
+  const relay = useSyncExternalStore(sync.relay.subscribe, sync.relay.get)
   const [isRequested, setIsRequested] = useState(false)
   const isShown = isRequested || !isPhraseSaved
 
@@ -31,9 +33,10 @@ export const RecoveryPhrase = ({
         </p>
       )}
       <p className="text-sm text-fg-subtle">
-        Přidáte s ní databázi na dalším zařízení a po ztrátě zařízení vrátíte
-        data ze synchronizačního serveru. Kdo ji zná, může všechna data číst i
-        měnit.
+        {relay
+          ? 'Přidáte s ní databázi na dalším zařízení a po ztrátě zařízení vrátíte data ze synchronizačního serveru.'
+          : 'Databáze se nesynchronizuje, takže fráze obnoví jen to, co se dostalo na synchronizační server.'}{' '}
+        Kdo ji zná, může všechna data číst i měnit.
       </p>
       {isShown && (
         <p className="font-mono" data-testid="recovery-phrase">
@@ -55,6 +58,11 @@ export const RecoveryPhrase = ({
           </Button>
         ) : (
           <Button onClick={confirmSaved}>Frázi mám uloženou</Button>
+        )}
+        {!relay && (
+          <Button variant="outline" onClick={() => sync.turnOn()}>
+            Synchronizovat se serverem
+          </Button>
         )}
       </div>
     </div>

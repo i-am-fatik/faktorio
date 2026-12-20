@@ -36,7 +36,8 @@ import {
   subscribeToServers
 } from './syncServers'
 
-export const defaultRelay = 'wss://evolu.agora.gripe'
+export const defaultRelay =
+  import.meta.env.VITE_SYNC_SERVER || 'wss://evolu.agora.gripe'
 
 export const connectToRelays = (
   evolu: LocalEvolu,
@@ -164,7 +165,7 @@ export const openSync = async (
     subscribe: servers.subscribe
   }
 
-  const turnOn = (address: string) => {
+  const turnOn = (address: string = listServers()[0] ?? defaultRelay) => {
     rememberRelay(ownerId, address, storage)
     relay.set(readRelay())
   }

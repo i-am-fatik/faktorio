@@ -435,7 +435,10 @@ export function LocalDbManagementPage() {
 
       {localDatabase && (
         <Fragment key={localDatabase.user.id}>
-          <RecoveryPhrase {...localDatabase.recoveryPhrase} />
+          <RecoveryPhrase
+            {...localDatabase.recoveryPhrase}
+            sync={localDatabase.sync}
+          />
           <SyncSettings
             sync={localDatabase.sync}
             databaseNumber={localDatabase.user.id}

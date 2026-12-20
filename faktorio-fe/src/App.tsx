@@ -70,7 +70,10 @@ function AppContent() {
           <main className="flex-1">
             <div className="container mx-auto px-2 py-4 md:p-4">
               {localDatabase && (
-                <RecoveryPhraseReminder {...localDatabase.recoveryPhrase} />
+                <RecoveryPhraseReminder
+                  {...localDatabase.recoveryPhrase}
+                  sync={localDatabase.sync}
+                />
               )}
               <Suspense fallback={<SpinnerContainer loading={true} />}>
                 <Switch>

@@ -34,7 +34,13 @@ import {
   openRecoveryPhrase,
   rememberPhraseSaved
 } from './recoveryPhrase'
-import { forgetSync, openSync, rememberRelay, rememberSharing } from './sync'
+import {
+  defaultRelay,
+  forgetSync,
+  openSync,
+  rememberRelay,
+  rememberSharing
+} from './sync'
 
 const ownersQuery = createQueryBuilder(deviceEvoluSchema)((db) =>
   db
@@ -291,7 +297,10 @@ export const createDatabase = (name: string) =>
   inOneTabAtATime(async () => {
     await refuseUsedName(name)
     const { createSecret, storeOwner } = await getEvolu()
-    await storeOwner(createSecret(), NonEmptyTrimmedString100.orThrow(name))
+    rememberRelay(
+      await storeOwner(createSecret(), NonEmptyTrimmedString100.orThrow(name)),
+      defaultRelay
+    )
   })
 
 export const addSharedDatabase = (
