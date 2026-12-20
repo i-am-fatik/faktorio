@@ -1,5 +1,5 @@
 import {
-  type AppOwner,
+  createQueryBuilder,
   createStore,
   type Mnemonic,
   mnemonicToOwnerSecret,
@@ -7,6 +7,8 @@ import {
   OwnerSecret
 } from '@evolu/common'
 import { argon2idAsync } from '@noble/hashes/argon2.js'
+import { evoluSchema, type LocalEvolu } from './evoluSchema'
+import { storeTogether } from './storedChanges'
 
 const passwordSalt = new TextEncoder().encode('faktorio-phrase-password')
 
@@ -37,11 +39,27 @@ export const rememberPhraseSaved = (ownerId: OwnerId) =>
 export const forgetPhraseSaved = (ownerId: OwnerId) =>
   localStorage.removeItem(savedKey(ownerId))
 
-export const openRecoveryPhrase = ({ id, mnemonic }: AppOwner) => {
+export const keepPhrase = (evolu: LocalEvolu, phrase: Mnemonic) =>
+  storeTogether(evolu, [
+    { table: '_recovery_phrase', key: 'words', values: { words: phrase } }
+  ])
+
+const keptPhrase = createQueryBuilder(evoluSchema)((db) =>
+  db.selectFrom('_recovery_phrase').select('words')
+)
+
+export const openRecoveryPhrase = async (evolu: LocalEvolu) => {
+  const { id, mnemonic } = evolu.appOwner
+  const [kept] = await evolu.loadQuery(keptPhrase, { cache: false })
   const isSaved = createStore(localStorage.getItem(savedKey(id)) !== null)
   const confirmSaved = () => {
     rememberPhraseSaved(id)
     isSaved.set(true)
   }
-  return { words: mnemonic, isSaved, confirmSaved }
+  return {
+    words: kept?.words ?? mnemonic,
+    hasPassword: kept !== undefined,
+    isSaved,
+    confirmSaved
+  }
 }

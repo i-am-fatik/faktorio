@@ -111,11 +111,13 @@ const addSharedDatabase = async (
   page: Page,
   name: string,
   phrase: string,
-  address: string = relay.url
+  address: string = relay.url,
+  password = ''
 ) => {
   await page.goto(`${origin}/local-dbs`)
   await page.getByLabel('Název v tomto zařízení').fill(name)
   await page.getByLabel('Obnovovací fráze').fill(phrase)
+  await page.getByLabel('Heslo k frázi, pokud ho databáze má').fill(password)
   await page
     .getByRole('textbox', { name: 'Adresa synchronizačního serveru' })
     .last()
@@ -123,10 +125,43 @@ const addSharedDatabase = async (
   await page.getByRole('button', { name: 'Obnovit databázi' }).click()
 }
 
-const createDatabase = async (page: Page, name: string) => {
+const fillNewDatabase = async (
+  page: Page,
+  name: string,
+  password = '',
+  passwordAgain = password
+) => {
   await page.getByPlaceholder('Zadejte název databáze').fill(name)
+  await page.getByLabel('Heslo k frázi (nepovinné)').fill(password)
+  await page.getByLabel('Heslo k frázi znovu').fill(passwordAgain)
   await button(page, 'Vytvořit .sqlite').click()
+}
+
+const createDatabase = async (page: Page, name: string, password = '') => {
+  await fillNewDatabase(page, name, password)
   await expect(page.getByText(`Aktivní databáze: ${name}.sqlite`)).toBeVisible()
+}
+
+const addContact = (page: Page, name: string) =>
+  syncChange(page, async () => {
+    await page.goto(`${origin}/contacts/new`)
+    await page.getByLabel('Jméno').fill(name)
+    await button(page, 'Přidat kontakt').click()
+    await page.waitForURL(`${origin}/contacts`)
+  })
+
+const contact = (page: Page, name: string) =>
+  page.getByRole('link', { name, exact: true })
+
+const waitForEmptyServerCheck = async (page: Page) => {
+  const isWaiting = () =>
+    page.evaluate(() =>
+      Object.keys(localStorage).some((key) =>
+        key.startsWith('faktorio_restored_')
+      )
+    )
+  await expect.poll(isWaiting).toBe(false)
+  await page.waitForTimeout(1000)
 }
 
 const openSharedDatabase = async (page: Page, phrase: string) => {
@@ -162,9 +197,7 @@ test('shows the records of a database added with its phrase', async ({
   const phrase = await shareDatabase(first.page)
   await openSharedDatabase(second.page, ` ${phrase.toUpperCase()} `)
   await expect(button(second.page, 'Zobrazit obnovovací frázi')).toBeVisible()
-  await expect(serverRow(second.page, relay.url)).toContainText(
-    'Stav: synchronizováno'
-  )
+  await waitForEmptyServerCheck(second.page)
   await expect(second.page.getByText(serverHeldNothing)).toBeHidden()
   await second.page.goto(`${origin}/contacts`)
   await expect(
@@ -308,6 +341,93 @@ test('leaves an imported database without sync until the user turns it on', asyn
   await button(page, 'Synchronizovat se serverem').click()
   await expect(page.getByText(phraseRestoresFromServer)).toBeVisible()
   await page.context().close()
+  await defaultServer.stop()
+})
+
+test('restores a database with a password only from its phrase and password', async ({
+  browser
+}) => {
+  const defaultServer = await openTestRelay(defaultServerPort)
+  const password = 'louka sponka baterie kun dlouha cesta'
+  const first = await openDevice(browser)
+  await first.page.goto(`${origin}/local-dbs`)
+  await expect(first.page.getByLabel('Celé jméno')).toHaveValue('uzivatel')
+  await createDatabase(first.page, 'nova', password)
+  await expect(
+    first.page.getByText('Bez ní a bez hesla vám data nikdo neobnoví.')
+  ).toBeVisible()
+  const phrase = await first.page.getByTestId('recovery-phrase').innerText()
+  await addContact(first.page, client)
+
+  const second = await openDevice(browser)
+  await addSharedDatabase(
+    second.page,
+    'druhe',
+    phrase,
+    defaultServer.url,
+    password
+  )
+  await waitForEmptyServerCheck(second.page)
+  await expect(second.page.getByText(serverHeldNothing)).toBeHidden()
+  await button(second.page, 'Zobrazit obnovovací frázi').click()
+  await expect(second.page.getByTestId('recovery-phrase')).toHaveText(phrase)
+  await second.page.goto(`${origin}/contacts`)
+  await expect(contact(second.page, client)).toBeVisible()
+  await first.page.goto(`${origin}/local-dbs`)
+  await expect(first.page.getByTestId('recovery-phrase')).toHaveText(phrase)
+
+  const third = await openDevice(browser)
+  await addSharedDatabase(third.page, 'treti', phrase, defaultServer.url)
+  await expect(third.page.getByText(serverHeldNothing)).toBeVisible()
+  await third.page.goto(`${origin}/contacts`)
+  await expect(third.page.getByText('Přidat klienta').first()).toBeVisible()
+  await expect(contact(third.page, client)).toBeHidden()
+
+  for (const { page, readWritten } of [first, second, third]) {
+    const written = wordsOf(await readWritten())
+    expect(written).not.toContain(phrase)
+    expect(written).not.toContain(password)
+    await page.context().close()
+  }
+  expect(wordsOf(defaultServer.readStored())).not.toContain(phrase)
+  expect(wordsOf(defaultServer.readStored())).not.toContain(password)
+  await defaultServer.stop()
+})
+
+test('gives each password of one phrase its own database', async ({
+  browser
+}) => {
+  const defaultServer = await openTestRelay(defaultServerPort)
+  const { page: first } = await openDevice(browser)
+  await first.goto(`${origin}/local-dbs`)
+  await expect(first.getByLabel('Celé jméno')).toHaveValue('uzivatel')
+  await fillNewDatabase(first, 'nova', 'alfa louka', 'alfa louky')
+  await expect(first.getByText('Hesla se liší.')).toBeVisible()
+  await expect(first.getByText('Nebyly nalezeny žádné')).toBeVisible()
+  await createDatabase(first, 'nova', 'alfa louka')
+  const phrase = await first.getByTestId('recovery-phrase').innerText()
+  await addContact(first, client)
+
+  const { page: second } = await openDevice(browser)
+  await addSharedDatabase(second, 'beta', phrase, defaultServer.url, 'beta')
+  await expect(second.getByText(serverHeldNothing)).toBeVisible()
+  await addContact(second, 'Odběratel Beta')
+  await expect(contact(second, client)).toBeHidden()
+
+  const { page: third } = await openDevice(browser)
+  await addSharedDatabase(
+    third,
+    'alfa',
+    phrase,
+    defaultServer.url,
+    'alfa louka'
+  )
+  await expect(serverRow(third, defaultServer.url)).toContainText(
+    'Stav: synchronizováno'
+  )
+  await third.goto(`${origin}/contacts`)
+  await expect(contact(third, client)).toBeVisible()
+  await expect(contact(third, 'Odběratel Beta')).toBeHidden()
   await defaultServer.stop()
 })
 

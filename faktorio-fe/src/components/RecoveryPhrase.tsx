@@ -5,6 +5,7 @@ import type { LocalDatabase } from '@/lib/local-db/localDatabases'
 
 export const RecoveryPhrase = ({
   words,
+  hasPassword,
   isSaved,
   confirmSaved,
   sync
@@ -28,15 +29,19 @@ export const RecoveryPhrase = ({
       <h3 className="text-xl">Obnovovací fráze</h3>
       {!isPhraseSaved && (
         <p className="font-bold">
-          Uložte si ji teď, nejlépe do správce hesel. Bez ní vám data nikdo
-          neobnoví.
+          Uložte si ji teď, nejlépe do správce hesel.{' '}
+          {hasPassword
+            ? 'Bez ní a bez hesla vám data nikdo neobnoví.'
+            : 'Bez ní vám data nikdo neobnoví.'}
         </p>
       )}
       <p className="text-sm text-fg-subtle">
         {relay
           ? 'Přidáte s ní databázi na dalším zařízení a po ztrátě zařízení vrátíte data ze synchronizačního serveru.'
           : 'Databáze se nesynchronizuje, takže fráze obnoví jen to, co se dostalo na synchronizační server.'}{' '}
-        Kdo ji zná, může všechna data číst i měnit.
+        {hasPassword
+          ? 'Kdo ji zná i s heslem, může všechna data číst i měnit.'
+          : 'Kdo ji zná, může všechna data číst i měnit.'}
       </p>
       {isShown && (
         <p className="font-mono" data-testid="recovery-phrase">

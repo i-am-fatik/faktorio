@@ -5,11 +5,12 @@ import {
   createQueryBuilder,
   type Evolu,
   getOrThrow,
+  type Mnemonic,
   MnemonicFromString,
-  mnemonicToOwnerSecret,
   NonEmptyTrimmedString100,
   type OwnerId,
   type OwnerSecret,
+  ownerSecretToMnemonic,
   ownerSecretToOwnerId
 } from '@evolu/common'
 import { appOwnerTable, deviceEvoluSchema } from '@evolu/common/local-first'
@@ -31,7 +32,9 @@ import {
 import { openProjection } from './projection'
 import {
   forgetPhraseSaved,
+  keepPhrase,
   openRecoveryPhrase,
+  phraseToOwnerSecret,
   rememberPhraseSaved
 } from './recoveryPhrase'
 import {
@@ -246,7 +249,7 @@ const open = async (name: string, localUser: schema.UserSelectType) => {
     db: drizzle(database, { schema }),
     user,
     sync: await openSync(evolu, deps),
-    recoveryPhrase: openRecoveryPhrase(evolu.appOwner),
+    recoveryPhrase: await openRecoveryPhrase(evolu),
     subscribeToDeletion
   }
 }
@@ -294,20 +297,34 @@ const refuseUsedName = async (name: string) => {
   }
 }
 
-export const createDatabase = (name: string) =>
+const storeNamedOwner = async (
+  secret: OwnerSecret,
+  name: string,
+  keptPhrase?: Mnemonic
+) => {
+  const { storeOwner, nameOwner, openOwner } = await getEvolu()
+  const ownerName = NonEmptyTrimmedString100.orThrow(name)
+  if (!keptPhrase) {
+    return storeOwner(secret, ownerName)
+  }
+  const evolu = await openOwner(await storeOwner(secret))
+  await keepPhrase(evolu, keptPhrase)
+  return nameOwner(secret, ownerName)
+}
+
+export const createDatabase = (name: string, password: string) =>
   inOneTabAtATime(async () => {
     await refuseUsedName(name)
-    const { createSecret, storeOwner } = await getEvolu()
-    rememberRelay(
-      await storeOwner(createSecret(), NonEmptyTrimmedString100.orThrow(name)),
-      defaultRelay
-    )
+    const { createSecret } = await getEvolu()
+    const phrase = ownerSecretToMnemonic(createSecret())
+    const secret = await phraseToOwnerSecret(phrase, password)
+    rememberRelay(ownerSecretToOwnerId(secret), defaultRelay)
+    await storeNamedOwner(secret, name, password ? phrase : undefined)
   })
 
 export const addSharedDatabase = (
   name: string,
-  phrase: string,
-  relayAddress: string
+  { phrase, password, relay }: Record<'phrase' | 'password' | 'relay', string>
 ) =>
   inOneTabAtATime(async () => {
     await removeUnfinishedOwners()
@@ -316,18 +333,18 @@ export const addSharedDatabase = (
     if (!mnemonic.ok) {
       throw new Error('Obnovovací fráze není platná.')
     }
-    const secret = mnemonicToOwnerSecret(mnemonic.value)
+    const secret = await phraseToOwnerSecret(mnemonic.value, password)
     const ownerId = ownerSecretToOwnerId(secret)
-    const { loadOwners, storeOwner } = await getEvolu()
+    const { loadOwners } = await getEvolu()
     const known = (await loadOwners()).find(({ id }) => id === ownerId)
     if (known) {
       throw new Error(`Tuto databázi už zde máte pod názvem '${known.name}'.`)
     }
-    rememberRelay(ownerId, relayAddress)
+    rememberRelay(ownerId, relay)
     rememberSharing(ownerId)
     rememberRestored(ownerId)
     rememberPhraseSaved(ownerId)
-    await storeOwner(secret, NonEmptyTrimmedString100.orThrow(name))
+    await storeNamedOwner(secret, name, password ? mnemonic.value : undefined)
   })
 
 export const importDatabase = (file: File, oldUserId: string) =>

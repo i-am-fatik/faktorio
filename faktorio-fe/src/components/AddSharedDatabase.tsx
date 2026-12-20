@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { defaultRelay } from '@/lib/local-db/sync'
 
-const noValues = { name: '', phrase: '', relay: defaultRelay }
+const noValues = { name: '', phrase: '', password: '', relay: defaultRelay }
 
 export const AddSharedDatabase = ({
   isAdding,
@@ -42,6 +42,10 @@ export const AddSharedDatabase = ({
       <Input {...inputProps('name')} />
       <Label htmlFor="shared-database-phrase">Obnovovací fráze</Label>
       <Input {...inputProps('phrase')} />
+      <Label htmlFor="shared-database-password">
+        Heslo k frázi, pokud ho databáze má
+      </Label>
+      <Input {...inputProps('password')} type="password" required={false} />
       <Label htmlFor="shared-database-relay">
         Adresa synchronizačního serveru
       </Label>

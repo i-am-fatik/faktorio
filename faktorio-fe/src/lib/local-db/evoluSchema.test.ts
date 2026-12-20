@@ -217,7 +217,8 @@ const releasedColumns = {
     updated_at: 'text'
   },
   sync_server: { address: 'text' },
-  main_sync_server: { address: 'text' }
+  main_sync_server: { address: 'text' },
+  _recovery_phrase: { words: 'text' }
 }
 
 const releasedItemColumns = {

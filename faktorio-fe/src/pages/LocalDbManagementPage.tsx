@@ -36,6 +36,8 @@ const userNotLoaded =
 export function LocalDbManagementPage() {
   const [dbFiles, setDbFiles] = useState<string[]>()
   const [newDbName, setNewDbName] = useState('')
+  const [newDbPassword, setNewDbPassword] = useState('')
+  const [newDbPasswordAgain, setNewDbPasswordAgain] = useState('')
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState<string | null>(null)
   const [isCreating, setIsCreating] = useState(false)
@@ -171,8 +173,18 @@ export function LocalDbManagementPage() {
   }
 
   const handleCreateDb = async () => {
-    if (await createNamedDatabase(newDbName, createDatabase)) {
+    if (newDbPassword !== newDbPasswordAgain) {
+      setError('Hesla se liší.')
+      return
+    }
+    if (
+      await createNamedDatabase(newDbName, (filename) =>
+        createDatabase(filename, newDbPassword)
+      )
+    ) {
       setNewDbName('') // Clear input
+      setNewDbPassword('')
+      setNewDbPasswordAgain('')
     }
   }
 
@@ -512,30 +524,50 @@ export function LocalDbManagementPage() {
       </div>
       <div className="space-y-2">
         <h3 className="text-xl">Vytvořit novou databázi</h3>
-        <div className="flex space-x-2">
-          <Input
-            type="text"
-            value={newDbName}
-            onChange={(e) => setNewDbName(e.target.value)}
-            placeholder="Zadejte název databáze (např. muj_projekt)"
-            className="flex-grow"
-            disabled={isCreating}
-          />
-          <Button
-            onClick={handleCreateDb}
-            disabled={isCreating || !newDbName.trim()}
-            variant="default"
-          >
-            {isCreating ? 'Vytvářím...' : 'Vytvořit .sqlite'}
-          </Button>
-        </div>
+        <Input
+          type="text"
+          value={newDbName}
+          onChange={(e) => setNewDbName(e.target.value)}
+          placeholder="Zadejte název databáze (např. muj_projekt)"
+          disabled={isCreating}
+        />
+        <Label htmlFor="new-database-password">Heslo k frázi (nepovinné)</Label>
+        <Input
+          id="new-database-password"
+          type="password"
+          value={newDbPassword}
+          onChange={(e) => setNewDbPassword(e.target.value)}
+          autoComplete="new-password"
+          disabled={isCreating}
+        />
+        <Label htmlFor="new-database-password-again">Heslo k frázi znovu</Label>
+        <Input
+          id="new-database-password-again"
+          type="password"
+          value={newDbPasswordAgain}
+          onChange={(e) => setNewDbPasswordAgain(e.target.value)}
+          autoComplete="new-password"
+          disabled={isCreating}
+        />
+        <p className="text-sm text-fg-muted">
+          S heslem databázi obnoví jen fráze spolu s heslem, bez obou ji nikdo
+          neobnoví. Zvolte dlouhé heslo, třeba šest náhodných slov, a uložte ho
+          jinde než frázi.
+        </p>
+        <Button
+          onClick={handleCreateDb}
+          disabled={isCreating || !newDbName.trim()}
+          variant="default"
+        >
+          {isCreating ? 'Vytvářím...' : 'Vytvořit .sqlite'}
+        </Button>
       </div>
 
       <AddSharedDatabase
         isAdding={isCreating}
-        onAdd={({ name, phrase, relay }) =>
+        onAdd={({ name, ...restoreForm }) =>
           createNamedDatabase(name, (filename) =>
-            addSharedDatabase(filename, phrase, relay)
+            addSharedDatabase(filename, restoreForm)
           )
         }
       />

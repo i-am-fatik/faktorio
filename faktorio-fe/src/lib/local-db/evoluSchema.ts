@@ -75,7 +75,8 @@ export const invoicingTables = {
 export const evoluSchema = {
   ...invoicingTables,
   sync_server: { id: id('SyncServer'), address: text },
-  main_sync_server: { id: id('MainSyncServer'), address: text }
+  main_sync_server: { id: id('MainSyncServer'), address: text },
+  _recovery_phrase: { id: id('RecoveryPhrase'), words: text }
 }
 
 export type LocalEvolu = AppOwnerEvolu<typeof evoluSchema>
