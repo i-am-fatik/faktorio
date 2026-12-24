@@ -41,7 +41,6 @@ import {
 } from './recoveryPhrase'
 import { holdsNothing } from './storedChanges'
 import {
-  defaultRelay,
   forgetSync,
   openSync,
   rememberRelay,
@@ -315,11 +314,7 @@ const storeNamedOwner = async (
   return nameOwner(secret, ownerName)
 }
 
-export const createDatabase = (
-  name: string,
-  password: string,
-  relay = defaultRelay
-) =>
+export const createDatabase = (name: string, password: string, relay: string) =>
   inOneTabAtATime(async () => {
     await refuseUsedName(name)
     const { createSecret } = await getEvolu()

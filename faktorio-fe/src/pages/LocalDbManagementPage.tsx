@@ -1,22 +1,15 @@
-import { Fragment, useState, useEffect, useCallback, useRef } from 'react'
+import { Fragment, useState, useEffect, useCallback } from 'react'
 import {
-  addSharedDatabase,
-  createDatabase,
   deleteDatabase,
   exportDatabase,
-  importDatabase,
   listDatabases
 } from '../lib/local-db/localDatabases'
 import { useDb } from '../lib/local-db/DbContext'
 import {
   defaultUser,
-  findNameProblem,
-  findPasswordProblem,
-  shortestPassword,
   storeLocalAuthToken,
   userNotLoaded
 } from '../lib/local-db/localUser'
-import { AddSharedDatabase } from '../components/AddSharedDatabase'
 import { RecoveryPhrase } from '../components/RecoveryPhrase'
 import { SyncSettings } from '../components/SyncSettings'
 import { accountsOffered, useAuth } from '../lib/AuthContext'
@@ -24,21 +17,16 @@ import { StartChoices } from './setup/StartChoices'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { Button } from '../components/ui/button'
-import { Download, Upload, Database, LogOut } from 'lucide-react'
+import { ButtonLink } from '../components/ui/link'
+import { Download, Database, LogOut } from 'lucide-react'
 
 export function LocalDbManagementPage() {
   const [dbFiles, setDbFiles] = useState<string[]>()
-  const [newDbName, setNewDbName] = useState('')
-  const [newDbPassword, setNewDbPassword] = useState('')
-  const [newDbPasswordAgain, setNewDbPasswordAgain] = useState('')
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState<string | null>(null)
-  const [isCreating, setIsCreating] = useState(false)
   const [isDeleting, setIsDeleting] = useState<string | null>(null)
   const [isExporting, setIsExporting] = useState<string | null>(null)
-  const [isImporting, setIsImporting] = useState(false)
   const [isDeactivating, setIsDeactivating] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
 
   // User form state
   const [userFullName, setUserFullName] = useState('')
@@ -97,61 +85,6 @@ export function LocalDbManagementPage() {
       return () => clearTimeout(timer)
     }
   }, [success])
-
-  const createNamedDatabase = async (
-    name: string,
-    create: (filename: string) => Promise<void>
-  ) => {
-    const trimmedName = name.trim()
-    const nameProblem = findNameProblem(trimmedName)
-    if (nameProblem) {
-      setError(nameProblem)
-      return
-    }
-
-    const filename = `${trimmedName}.sqlite`
-
-    // Check if file already exists in the tracked list
-    if (dbFiles?.includes(filename)) {
-      setError(`Databáze '${filename}' již existuje.`)
-      return
-    }
-
-    if (localUser === undefined) {
-      setError(userNotLoaded)
-      return
-    }
-
-    setIsCreating(true)
-    setError(null)
-    try {
-      console.log(`Creating database: ${filename}`)
-      await create(filename)
-      await loadFiles()
-      await handleLoadDb(filename)
-    } catch (err: any) {
-      console.error('Error creating database:', err)
-      setError(
-        `Nepodařilo se vytvořit databázi: ${err.message || 'Neznámá chyba'}`
-      )
-    } finally {
-      setIsCreating(false)
-    }
-  }
-
-  const handleCreateDb = async () => {
-    const passwordProblem = findPasswordProblem(
-      newDbPassword,
-      newDbPasswordAgain
-    )
-    if (passwordProblem) {
-      setError(passwordProblem)
-      return
-    }
-    await createNamedDatabase(newDbName, (filename) =>
-      createDatabase(filename, newDbPassword)
-    )
-  }
 
   const handleLoadDb = async (filename: string) => {
     setError(null)
@@ -277,35 +210,6 @@ export function LocalDbManagementPage() {
       setError(`Chyba při exportu databáze: ${err.message || 'Neznámá chyba'}`)
     } finally {
       setIsExporting(null)
-    }
-  }
-
-  const handleImportDb = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files
-    if (!files || files.length === 0) return
-
-    const file = files[0]
-    setError(null)
-    setSuccess(null)
-    if (localUser === undefined) {
-      setError(userNotLoaded)
-      return
-    }
-    setIsImporting(true)
-
-    try {
-      await importDatabase(file, localUser?.id ?? defaultUser.id)
-      await loadFiles() // Refresh the list
-      setSuccess(`Databáze '${file.name}' byla úspěšně importována.`)
-      // Reset the file input
-      if (fileInputRef.current) {
-        fileInputRef.current.value = ''
-      }
-    } catch (err: any) {
-      console.error('Error importing database:', err)
-      setError(`Chyba při importu databáze: ${err.message || 'Neznámá chyba'}`)
-    } finally {
-      setIsImporting(false)
     }
   }
 
@@ -468,7 +372,6 @@ export function LocalDbManagementPage() {
                     onClick={() => handleLoadDb(file)}
                     disabled={
                       isDbLoading ||
-                      isImporting ||
                       isDeleting === file ||
                       activeDbName === file ||
                       isExporting === file
@@ -505,80 +408,9 @@ export function LocalDbManagementPage() {
           </ul>
         )}
       </div>
-      <div className="space-y-2">
-        <h3 className="text-xl">Vytvořit novou databázi</h3>
-        <Input
-          type="text"
-          value={newDbName}
-          onChange={(e) => setNewDbName(e.target.value)}
-          placeholder="Zadejte název databáze (např. muj_projekt)"
-          disabled={isCreating}
-        />
-        <Label htmlFor="new-database-password">Heslo k frázi (nepovinné)</Label>
-        <Input
-          id="new-database-password"
-          type="password"
-          value={newDbPassword}
-          onChange={(e) => setNewDbPassword(e.target.value)}
-          autoComplete="new-password"
-          disabled={isCreating}
-        />
-        <Label htmlFor="new-database-password-again">Heslo k frázi znovu</Label>
-        <Input
-          id="new-database-password-again"
-          type="password"
-          value={newDbPasswordAgain}
-          onChange={(e) => setNewDbPasswordAgain(e.target.value)}
-          autoComplete="new-password"
-          disabled={isCreating}
-        />
-        <p className="text-sm text-fg-muted">
-          S heslem databázi obnoví jen fráze spolu s heslem, bez obou ji nikdo
-          neobnoví. Zvolte heslo dlouhé alespoň {shortestPassword} znaků, třeba
-          šest náhodných slov, a uložte ho jinde než frázi.
-        </p>
-        <Button
-          onClick={handleCreateDb}
-          disabled={isCreating || !newDbName.trim()}
-          variant="default"
-        >
-          {isCreating ? 'Vytvářím...' : 'Vytvořit .sqlite'}
-        </Button>
-      </div>
-
-      <AddSharedDatabase
-        isAdding={isCreating}
-        onAdd={({ name, ...restoreForm }) =>
-          createNamedDatabase(name, (filename) =>
-            addSharedDatabase(filename, restoreForm)
-          )
-        }
-      />
-
-      <div className="space-y-2">
-        <h3 className="text-xl">Importovat databázi</h3>
-        <div className="flex space-x-2 items-center">
-          <Input
-            type="file"
-            ref={fileInputRef}
-            accept=".sqlite"
-            aria-label="Importovat databázi (.sqlite)"
-            onChange={handleImportDb}
-            disabled={isImporting}
-            className="flex-grow"
-          />
-          <Button
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isImporting}
-          >
-            <Upload className="h-4 w-4 mr-2" />
-            {isImporting ? 'Importuji...' : 'Importovat'}
-          </Button>
-        </div>
-        <p className="text-sm text-fg-muted">
-          Vyberte soubor .sqlite pro import do aplikace.
-        </p>
-      </div>
+      <ButtonLink href="/start" variant="outline">
+        Přidat databázi
+      </ButtonLink>
     </div>
   )
 }
