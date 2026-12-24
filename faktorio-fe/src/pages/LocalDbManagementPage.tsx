@@ -33,6 +33,8 @@ const defaultUser: UserSelectType = {
 const userNotLoaded =
   'Uložené uživatelské údaje se nenačetly. Obnovte stránku a zkuste to znovu.'
 
+const shortestPassword = 12
+
 export function LocalDbManagementPage() {
   const [dbFiles, setDbFiles] = useState<string[]>()
   const [newDbName, setNewDbName] = useState('')
@@ -173,6 +175,11 @@ export function LocalDbManagementPage() {
   const handleCreateDb = async () => {
     if (newDbPassword !== newDbPasswordAgain) {
       setError('Hesla se liší.')
+      return
+    }
+    const passwordLength = [...newDbPassword.normalize('NFC')].length
+    if (passwordLength > 0 && passwordLength < shortestPassword) {
+      setError(`Heslo musí mít alespoň ${shortestPassword} znaků.`)
       return
     }
     await createNamedDatabase(newDbName, (filename) =>
@@ -543,8 +550,8 @@ export function LocalDbManagementPage() {
         />
         <p className="text-sm text-fg-muted">
           S heslem databázi obnoví jen fráze spolu s heslem, bez obou ji nikdo
-          neobnoví. Zvolte dlouhé heslo, třeba šest náhodných slov, a uložte ho
-          jinde než frázi.
+          neobnoví. Zvolte heslo dlouhé alespoň {shortestPassword} znaků, třeba
+          šest náhodných slov, a uložte ho jinde než frázi.
         </p>
         <Button
           onClick={handleCreateDb}

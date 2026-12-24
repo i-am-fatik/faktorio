@@ -397,12 +397,17 @@ test('gives each password of one phrase its own database', async ({
   await fillNewDatabase(first, 'nova', 'alfa louka', 'alfa louky')
   await expect(first.getByText('Hesla se liší.')).toBeVisible()
   await expect(first.getByText('Nebyly nalezeny žádné')).toBeVisible()
-  await createDatabase(first, 'nova', 'alfa louka')
+  await fillNewDatabase(first, 'nova', 'alfa loukač'.normalize('NFD'))
+  await expect(
+    first.getByText('Heslo musí mít alespoň 12 znaků.')
+  ).toBeVisible()
+  await expect(first.getByText('Nebyly nalezeny žádné')).toBeVisible()
+  await createDatabase(first, 'nova', 'alfa loukabc')
   const phrase = await first.getByTestId('recovery-phrase').innerText()
   await addContact(first, client)
 
   const { page: second } = await openDevice(browser)
-  await addSharedDatabase(second, 'beta', phrase, defaultServer.url, 'beta')
+  await addSharedDatabase(second, 'beta', phrase, defaultServer.url, 'b')
   await expect(second.getByText(serverHeldNothing)).toBeVisible()
   await addContact(second, 'Odběratel Beta')
   await expect(contact(second, client)).toBeHidden()
@@ -413,7 +418,7 @@ test('gives each password of one phrase its own database', async ({
     'alfa',
     phrase,
     defaultServer.url,
-    'alfa louka'
+    'alfa loukabc'
   )
   await expect(serverRow(third, defaultServer.url)).toContainText(
     'Stav: synchronizováno'
@@ -421,6 +426,14 @@ test('gives each password of one phrase its own database', async ({
   await third.goto(`${origin}/contacts`)
   await expect(contact(third, client)).toBeVisible()
   await expect(contact(third, 'Odběratel Beta')).toBeHidden()
+
+  const { page: fourth } = await openDevice(browser)
+  await addSharedDatabase(fourth, 'beta', phrase, defaultServer.url, 'b')
+  await expect(serverRow(fourth, defaultServer.url)).toContainText(
+    'Stav: synchronizováno'
+  )
+  await fourth.goto(`${origin}/contacts`)
+  await expect(contact(fourth, 'Odběratel Beta')).toBeVisible()
   await defaultServer.stop()
 })
 
