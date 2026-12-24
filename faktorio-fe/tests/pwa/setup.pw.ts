@@ -10,9 +10,11 @@ import {
   openTestRelay
 } from '../../src/lib/local-db/openTestRelay'
 import {
+  contact,
   createFirstDatabase,
   defaultServerPort,
   fillNewDatabase,
+  fillRestore,
   origin,
   registeredCompany,
   serveFrontend,
@@ -168,4 +170,130 @@ test('leads away from a step that needs a database', async ({ browser }) => {
     await page.goto(`${origin}/start/${step}`)
     await expect(page).toHaveURL(`${origin}/local-dbs`)
   }
+})
+
+const password = 'louka sponka baterie'
+
+const leaveDataOnServer = async (browser: Browser, address: string) => {
+  const page = await openDevice(browser)
+  await page.goto(`${origin}/start/new`)
+  await page.getByLabel('Vlastní server').click()
+  await page.getByLabel('Adresa vlastního serveru').fill(address)
+  await fillNewDatabase(page, 'firma', password)
+  const phrase = await page.getByTestId('recovery-phrase').innerText()
+  await addContact(page, 'Odběratel Alfa')
+  await expect(page.getByRole('status')).toHaveText('Synchronizováno')
+  await page.waitForTimeout(500)
+  return { page, phrase }
+}
+
+const addContact = async (page: Page, name: string) => {
+  await page.goto(`${origin}/contacts/new`)
+  await page.getByLabel('Jméno').fill(name)
+  await button(page, 'Přidat kontakt').click()
+  await page.waitForURL(`${origin}/contacts`)
+}
+
+const restore = async (page: Page, ...entry: [string, string, string]) => {
+  await page.goto(`${origin}/start/restore`)
+  await fillRestore(page, ...entry)
+}
+
+const expectRestored = async (page: Page) => {
+  await expect(page).toHaveURL(`${origin}/invoices`)
+  await page.goto(`${origin}/contacts`)
+  await expect(contact(page, 'Odběratel Alfa')).toBeVisible()
+}
+
+const listDatabases = async (page: Page) => {
+  await page.goto(`${origin}/local-dbs`)
+  await expect(button(page, 'Export').first()).toBeVisible()
+  return page.getByRole('listitem').filter({ hasText: '.sqlite' }).count()
+}
+
+test('restores the data and corrects a mistyped password', async ({
+  browser
+}) => {
+  const ownServer = await openTestRelay(await findFreePort())
+  const { phrase } = await leaveDataOnServer(browser, ownServer.url)
+  const page = await openDevice(browser)
+  const written: string[] = []
+  page.on('console', (message) => written.push(message.text()))
+  page.on('framenavigated', async (frame) => written.push(frame.url()))
+  await restore(page, 'abandon abandon', '', ownServer.url)
+  await expect(page.getByText('Obnovovací fráze není platná')).toBeVisible()
+
+  await page.getByLabel('Obnovovací fráze').fill(phrase.replaceAll(' ', '\n'))
+  await page.getByLabel('Heslo k frázi, pokud').fill('louka sponka baterka')
+  await button(page, 'Obnovit data').click()
+  const heldNothing = page.getByRole('heading', { name: 'Server nic neměl' })
+  await expect(heldNothing).toBeVisible()
+  await page.reload()
+  await expect(heldNothing).toBeVisible()
+
+  await button(page, 'Opravit údaje').click()
+  await expect(page).toHaveURL(`${origin}/start/restore`)
+  await expect(page.getByLabel('Obnovovací fráze')).toHaveValue(phrase)
+  await expect(page.getByLabel('Heslo k frázi, pokud')).toHaveValue('')
+  await expect(page.getByLabel('Adresa vlastního serveru')).toHaveValue(
+    ownServer.url
+  )
+  written.push(
+    await page.evaluate(() =>
+      JSON.stringify([
+        { ...localStorage },
+        { ...sessionStorage },
+        history.state
+      ])
+    )
+  )
+  await page.getByLabel('Heslo k frázi, pokud').fill(password)
+  await button(page, 'Obnovit data').click()
+  await expectRestored(page)
+  expect(await listDatabases(page)).toBe(1)
+  expect(written.join().replace(/[^a-z]+/g, ' ')).not.toContain(phrase)
+  await page.goto(`${origin}/start/restore`)
+  await expect(page.getByLabel('Obnovovací fráze')).toHaveValue('')
+  await ownServer.stop()
+})
+
+test('says that the server does not answer and restores once it does', async ({
+  browser
+}) => {
+  const port = await findFreePort()
+  const source = await openTestRelay(port)
+  const { page: first, phrase } = await leaveDataOnServer(browser, source.url)
+  await source.stop()
+  const page = await openDevice(browser)
+  await restore(page, phrase, password, source.url)
+  await expect(
+    page.getByRole('heading', { name: 'Server neodpovídá' })
+  ).toBeVisible()
+  await expect(button(page, 'Opravit údaje')).toBeVisible()
+
+  const started = await openTestRelay(port)
+  await addContact(first, 'Odběratel Beta')
+  await expect(page).toHaveURL(`${origin}/invoices`, { timeout: 40_000 })
+  await page.goto(`${origin}/contacts`)
+  await expect(contact(page, 'Odběratel Beta')).toBeVisible()
+  await started.stop()
+})
+
+test('keeps records that arrive before the entry is corrected', async ({
+  browser
+}) => {
+  const ownServer = await openTestRelay(await findFreePort())
+  const { phrase } = await leaveDataOnServer(browser, ownServer.url)
+  const page = await openDevice(browser)
+  await restore(page, phrase, 'jine heslo teto fraze', ownServer.url)
+  const correct = button(page, 'Opravit údaje')
+  await expect(correct).toBeVisible()
+  await ownServer.stop()
+  await expect(page.getByRole('status')).toHaveText('Server nedostupný')
+
+  const other = await page.context().newPage()
+  await addContact(other, 'Odběratel Alfa')
+  await other.close()
+  await correct.click()
+  await expectRestored(page)
 })

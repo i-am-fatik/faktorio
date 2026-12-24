@@ -217,6 +217,21 @@ export const createFirstDatabase = async (
   await expect(page.getByText(`Aktivní databáze: ${name}.sqlite`)).toBeVisible()
 }
 
+export const fillRestore = async (
+  page: Page,
+  phrase: string,
+  password: string,
+  address: string
+) => {
+  await page.getByLabel('Obnovovací fráze').fill(phrase)
+  await page
+    .getByLabel('Heslo k frázi, pokud ho databáze má')
+    .fill(password)
+  await page.getByLabel('Vlastní server').click()
+  await page.getByLabel('Adresa vlastního serveru').fill(address)
+  await page.getByRole('button', { name: 'Obnovit data' }).click()
+}
+
 export const startImport = (page: Page, name: string, content: number[]) =>
   page.getByLabel('Importovat databázi (.sqlite)').setInputFiles({
     name,

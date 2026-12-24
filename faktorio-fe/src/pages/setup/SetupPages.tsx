@@ -3,12 +3,15 @@ import { useDb } from '@/lib/local-db/DbContext'
 import { BillingDetails } from './BillingDetails'
 import { NewDatabase } from './NewDatabase'
 import { PhraseStep } from './PhraseStep'
+import { RestoreDatabase } from './RestoreDatabase'
+import { SyncStep } from './SyncStep'
 
 export const SetupPages = () => {
   const { localDatabase } = useDb()
   return (
     <Switch>
       <Route path="/start/new" component={NewDatabase} />
+      <Route path="/start/restore" component={RestoreDatabase} />
       {localDatabase && (
         <Route path="/start/phrase">
           <PhraseStep {...localDatabase} />
@@ -16,6 +19,11 @@ export const SetupPages = () => {
       )}
       {localDatabase && (
         <Route path="/start/details" component={BillingDetails} />
+      )}
+      {localDatabase && (
+        <Route path="/start/sync">
+          <SyncStep {...localDatabase} />
+        </Route>
       )}
       <Route>
         <Redirect to="/local-dbs" replace />

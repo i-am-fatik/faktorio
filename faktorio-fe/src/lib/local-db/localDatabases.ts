@@ -38,6 +38,7 @@ import {
   phraseToOwnerSecret,
   rememberPhraseSaved
 } from './recoveryPhrase'
+import { holdsNothing } from './storedChanges'
 import {
   defaultRelay,
   forgetSync,
@@ -379,4 +380,15 @@ export const deleteDatabase = (name: string) =>
     if (owner) {
       await removeOwner(owner.id)
     }
+  })
+
+export const deleteIfEmpty = (name: string) =>
+  inOneTabAtATime(async () => {
+    const { findOwner, openOwner, removeOwner } = await getEvolu()
+    const owner = await findOwner(name)
+    if (!owner || !(await holdsNothing(await openOwner(owner.id)))) {
+      return false
+    }
+    await removeOwner(owner.id)
+    return true
   })

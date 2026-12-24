@@ -64,6 +64,10 @@ const postponedChanges = ({ appOwner }: LocalEvolu) =>
 export const hasPostponedChanges = async (evolu: LocalEvolu) =>
   (await evolu.loadQuery(postponedChanges(evolu), { cache: false })).length > 0
 
+export const holdsNothing = async (evolu: LocalEvolu) =>
+  (await findNewestWrite(evolu)) === undefined &&
+  !(await hasPostponedChanges(evolu))
+
 export const refuseClockSetBack = async (evolu: LocalEvolu) => {
   const { millis = 0 } = (await findNewestWrite(evolu)) ?? {}
   if (millis > Date.now() + defaultTimestampMaxDrift) {

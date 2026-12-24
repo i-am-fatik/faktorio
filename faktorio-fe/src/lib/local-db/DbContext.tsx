@@ -7,6 +7,7 @@ import React, {
   useLayoutEffect,
   ReactNode
 } from 'react'
+import { flushSync } from 'react-dom'
 import { createId } from '@paralleldrive/cuid2'
 import type { UserSelectType } from 'faktorio-db/schema'
 import type { createLocalRunLink } from '../createLocalCallerLink'
@@ -25,6 +26,7 @@ interface DbContextType {
   forgetError: () => void
   setActiveDatabase: (dbName: string, user?: UserSelectType) => Promise<boolean>
   clearActiveDatabase: () => void
+  discardIfEmpty: () => Promise<boolean>
   leaveDatabase: (dbName: string) => void
   setLocalUser: (user: UserSelectType) => void
   clearLocalUser: () => void
@@ -70,11 +72,15 @@ const loadStoredUser = async (): Promise<UserSelectType | null> => {
   }
 }
 
+const forgetLocalSession = () => {
+  localStorage.removeItem(LOCAL_STORAGE_ACTIVE_DB_KEY)
+  localStorage.removeItem('auth_token')
+  localStorage.removeItem('auth_user')
+}
+
 const leaveDatabase = (dbName: string) => {
   if (localStorage.getItem(LOCAL_STORAGE_ACTIVE_DB_KEY) === dbName) {
-    localStorage.removeItem(LOCAL_STORAGE_ACTIVE_DB_KEY)
-    localStorage.removeItem('auth_token')
-    localStorage.removeItem('auth_user')
+    forgetLocalSession()
   }
   window.location.assign('/local-dbs')
 }
@@ -158,6 +164,29 @@ export function DbProvider({ children }: DbProviderProps) {
     localStorage.removeItem(LOCAL_STORAGE_ACTIVE_DB_KEY)
   }
 
+  const discardIfEmpty = async () => {
+    if (!activeDbName) {
+      return false
+    }
+    const { deleteIfEmpty } = await import('./localDatabases')
+    flushSync(() => {
+      setIsLoading(true)
+      setLocalDatabase(null)
+    })
+    const isDeleted = await deleteIfEmpty(activeDbName).catch((err) => {
+      console.error(err)
+      return false
+    })
+    if (!isDeleted) {
+      await setActiveDatabase(activeDbName)
+      return false
+    }
+    forgetLocalSession()
+    setActiveDbName(null)
+    setIsLoading(false)
+    return true
+  }
+
   // Set local user with generated ID
   const setLocalUser = (userData: Omit<UserSelectType, 'id'>) => {
     const user: UserSelectType = {
@@ -183,6 +212,7 @@ export function DbProvider({ children }: DbProviderProps) {
     forgetError,
     setActiveDatabase,
     clearActiveDatabase,
+    discardIfEmpty,
     leaveDatabase,
     setLocalUser,
     clearLocalUser

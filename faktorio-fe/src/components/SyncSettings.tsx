@@ -143,15 +143,12 @@ export const SyncSettings = ({
 }: Pick<LocalDatabase, 'sync'> & { databaseNumber: string }) => {
   const relay = useSyncExternalStore(sync.relay.subscribe, sync.relay.get)
   const [main] = useSyncExternalStore(sync.servers.subscribe, sync.servers.get)
-  const serverHeldNothing = useSyncExternalStore(
-    sync.serverHeldNothing.subscribe,
-    sync.serverHeldNothing.get
-  )
+  const restore = useSyncExternalStore(sync.restore.subscribe, sync.restore.get)
 
   return (
     <div className="space-y-2 p-4 bg-surface-subtle rounded-lg border">
       <h3 className="text-xl">Synchronizace mezi zařízeními</h3>
-      {serverHeldNothing && (
+      {restore === 'empty' && (
         <p className="font-bold">
           Server pro tuto frázi a heslo nic neměl. Heslo může být překlepnuté,
           nebo se databáze nikdy nesynchronizovala.

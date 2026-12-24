@@ -25,6 +25,7 @@ import type { LocalEvolu } from './evoluSchema'
 import {
   findNewestWrite,
   hasPostponedChanges,
+  holdsNothing,
   numbersFirstWrittenAfter
 } from './storedChanges'
 import {
@@ -235,14 +236,19 @@ export const openSync = async (
   }
 
   const isSynced = () => status.get().type === 'Synced'
-  const serverHeldNothing = createStore(false)
-  const tellIfServerHeldNothing = async () => {
-    if (storage.getItem(restoredKey(ownerId)) !== null) {
+  const isRestoring = () => storage.getItem(restoredKey(ownerId)) !== null
+  const restore = createStore<'pending' | 'empty' | 'done'>(
+    isRestoring() ? 'pending' : 'done'
+  )
+  const checkRestore = async () => {
+    if (!isRestoring()) {
+      return
+    }
+    if (await holdsNothing(evolu)) {
+      restore.set('empty')
+    } else {
       storage.removeItem(restoredKey(ownerId))
-      serverHeldNothing.set(
-        (await findNewestWrite(evolu)) === undefined &&
-          !(await hasPostponedChanges(evolu))
-      )
+      restore.set('done')
     }
   }
   const readLastSyncedWrite = () => storage.getItem(lastSyncedWriteKey(ownerId))
@@ -318,8 +324,10 @@ export const openSync = async (
       )
       await rememberLastSyncedWrite()
       if (isSynced()) {
-        await tellIfServerHeldNothing()
-        await storeFirstServer()
+        await checkRestore()
+        if (restore.get() === 'done') {
+          await storeFirstServer()
+        }
       }
     }
     reconnect()
@@ -343,7 +351,7 @@ export const openSync = async (
     relay,
     servers,
     status,
-    serverHeldNothing,
+    restore,
     findProvisionalNumbers,
     turnOn,
     turnOff,
