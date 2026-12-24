@@ -1,3 +1,4 @@
+import './lib/zodWithoutEval'
 import React, { startTransition } from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.tsx'

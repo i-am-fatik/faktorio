@@ -292,6 +292,30 @@ test('tells nobody the website of a client', async ({ page }) => {
   expect(sentElsewhere).toEqual([])
 })
 
+test('makes no code from text', async ({ context, page }) => {
+  await context.route('**/sw.js', (route) => route.abort())
+  await page.route(`${origin}/new-invoice`, async (route) => {
+    const response = await route.fetch()
+    const headers = {
+      ...response.headers(),
+      'content-security-policy':
+        "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'"
+    }
+    await route.fulfill({ response, headers })
+  })
+  await page.addInitScript(() => {
+    const blocked: string[] = []
+    addEventListener('securitypolicyviolation', ({ blockedURI }) =>
+      blocked.push(blockedURI)
+    )
+    Object.assign(window, { blocked })
+  })
+  await leaveOldDatabase(page, await createOldDatabase())
+  await page.goto(`${origin}/new-invoice`)
+  await expect(page.getByTestId('contact-combobox')).toContainText(client)
+  expect(await page.evaluate('blocked')).toEqual([])
+})
+
 test('downloads Evolu only for a local database', async ({ page }) => {
   const evoluFiles: string[] = []
   page.on('request', (request) => {
