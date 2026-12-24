@@ -1,4 +1,4 @@
-import { ContactForm } from './ContactList/ContactForm'
+import { ContactForm, optionalEmailSchema } from './ContactList/ContactForm'
 import { trpcClient, RouterInputs, RouterOutputs } from '@/lib/trpcClient'
 import { bankAccountInputSchema } from 'faktorio-api/src/zodDbSchemas'
 import {
@@ -14,7 +14,8 @@ import {
   fetchCompanyFromRegistry,
   isValidRegistrationNo,
   registryLabels,
-  RegistryCompanyData
+  RegistryCompanyData,
+  withoutSpaces
 } from '@/lib/companyRegistries'
 import {
   useForm,
@@ -56,12 +57,12 @@ const invoicingDetailsFormSchema = z.object({
   city: z.string().min(1, 'Město je povinné'),
   zip: z.string().min(1, 'PSČ je povinné'),
   country: z.string().min(1, 'Země je povinná'),
-  main_email: z.string().optional(),
+  main_email: optionalEmailSchema.optional(),
   phone_number: z.string().optional(),
   web_url: z.string().optional(),
   logo_url: z.string().optional(),
   language: z.string().optional(),
-  vat_payer: z.boolean().optional().default(true),
+  vat_payer: z.boolean().optional().default(false),
   invoice_number_format: invoiceNumberFormatSchema,
   bank_accounts: z.array(bankAccountFormSchema)
 })
@@ -154,7 +155,7 @@ const toFormValues = (
   phone_number: details?.phone_number ?? '',
   web_url: details?.web_url ?? '',
   logo_url: details?.logo_url ?? '',
-  vat_payer: Boolean(details?.vat_payer ?? true),
+  vat_payer: Boolean(details?.vat_payer),
   invoice_number_format:
     details?.invoice_number_format ?? defaultInvoiceNumberFormat,
   language: 'cs',
@@ -210,6 +211,7 @@ const toPayload = (
   values: InvoicingDetailsFormSchema
 ): RouterInputs['upsertInvoicingDetails'] => ({
   ...values,
+  registration_no: withoutSpaces(values.registration_no),
   bank_accounts: prepareAccountsForSubmit(values.bank_accounts)
 })
 
@@ -615,6 +617,8 @@ export const UserInvoicingDetails = () => {
     if (data.city !== undefined) form.setValue('city', data.city ?? '')
     if (data.zip !== undefined) form.setValue('zip', data.zip ?? '')
     if (data.vat_no !== undefined) form.setValue('vat_no', data.vat_no ?? '')
+    if (data.vat_payer !== undefined)
+      form.setValue('vat_payer', data.vat_payer, { shouldDirty: true })
     if (data.country !== undefined)
       form.setValue('country', data.country ?? 'Česká Republika')
   }
@@ -622,13 +626,12 @@ export const UserInvoicingDetails = () => {
   const fetchRegistryData = async () => {
     const registrationNo = form.getValues('registration_no')
     if (!isValidRegistrationNo(registrySource, registrationNo)) return
-    const normalizedRegistrationNo = registrationNo?.trim() ?? ''
 
     setIsLoadingRegistry(true)
     try {
       const registryData = await fetchCompanyFromRegistry(
         registrySource,
-        normalizedRegistrationNo
+        withoutSpaces(registrationNo)
       )
       handleCompanyDataFetched(registryData)
       filledFromRegistry.current = Object.keys(

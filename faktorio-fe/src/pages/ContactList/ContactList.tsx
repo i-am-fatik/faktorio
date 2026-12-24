@@ -26,7 +26,8 @@ import {
   fetchCompanyFromRegistry,
   isValidRegistrationNo,
   registryLabels,
-  RegistryCompanyData
+  RegistryCompanyData,
+  withoutSpaces
 } from '@/lib/companyRegistries'
 
 import { Link, useParams, useLocation } from 'wouter'
@@ -57,21 +58,21 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Spinner } from '@/components/ui/spinner'
 import { useForm, UseFormReturn } from 'react-hook-form'
-import { ContactForm } from './ContactForm'
+import { ContactForm, optionalEmailSchema } from './ContactForm'
 import { ContactFavicon } from '@/components/ContactFavicon'
 import { parseContactWebsite } from '@/lib/contactWebsite'
 
 // Define base schema for reuse
 const baseContactSchema = z.object({
-  registration_no: z.string().max(16).optional(),
+  registration_no: z.string().overwrite(withoutSpaces).max(16).optional(),
   vat_no: z.string().optional(),
-  name: z.string().min(1, 'Jméno je povinné'),
+  name: z.string().trim().min(1, 'Jméno je povinné'),
   street: z.string().optional(),
   street2: z.string().optional(),
   city: z.string().optional(),
   zip: z.string().optional(),
   country: z.string().optional(),
-  main_email: z.string().email().nullish(),
+  main_email: optionalEmailSchema.nullish(),
   phone_number: z.string().nullish(),
   web: z
     .string()
@@ -124,10 +125,8 @@ export const ContactList = () => {
   // Memoize schema to prevent unnecessary re-computation
   const schema = useMemo(
     () =>
-      z.object({
-        registration_no: z.string().max(16).optional(),
-        vat_no: z.string().optional(),
-        name: z.string().refine(
+      baseContactSchema.extend({
+        name: baseContactSchema.shape.name.refine(
           (name) => {
             return !contactsQuery.data?.find((contact) => {
               return contact.name === name && contact.id !== contactId
@@ -137,15 +136,7 @@ export const ContactList = () => {
             message: 'Kontakt s tímto jménem již existuje'
           }
         ),
-        street: z.string().optional(),
-        street2: z.string().optional(),
-        city: z.string().optional(),
-        zip: z.string().optional(),
-        country: z.string().optional().default('Česká Republika'),
-        main_email: z.string().email().nullish(),
-        phone_number: z.string().nullish(),
-        web: baseContactSchema.shape.web,
-        language: z.string().optional()
+        country: z.string().optional().default('Česká Republika')
       }),
     [contactsQuery.data, contactId]
   )
@@ -197,13 +188,12 @@ export const ContactList = () => {
   const fetchRegistryData = async (form: UseFormReturn<ContactFormSchema>) => {
     const registrationNo = form.getValues('registration_no')
     if (!isValidRegistrationNo(registrySource, registrationNo)) return
-    const normalizedRegistrationNo = registrationNo?.trim() ?? ''
 
     setIsLoadingRegistry(true)
     try {
       const registryData = await fetchCompanyFromRegistry(
         registrySource,
-        normalizedRegistrationNo
+        withoutSpaces(registrationNo)
       )
       handleCompanyDataFetched(registryData, form)
       filledFromRegistry.current = Object.keys(
@@ -462,7 +452,11 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
 
   // Handle form submission for creating a new contact
   const handleCreateSubmit = async (values: ContactFormSchema) => {
-    await create.mutateAsync({ ...values, web: values.web ?? undefined })
+    await create.mutateAsync({
+      ...values,
+      web: values.web ?? undefined,
+      main_email: values.main_email || null
+    })
     const refreshPromise = contactsQuery.refetch()
     setNewDialogOpen(false)
 

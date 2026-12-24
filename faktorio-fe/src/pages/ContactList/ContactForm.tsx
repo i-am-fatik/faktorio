@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/select'
 
 import { UseFormReturn, FieldPath } from 'react-hook-form'
+import { z } from 'zod/v4'
 import { ContactFormSchema } from './ContactList'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -47,6 +48,13 @@ export const fieldLabels = {
   web: 'Web (nepovinné)',
   web_url: 'Web'
 } as const
+
+export const optionalEmailSchema = z
+  .string()
+  .trim()
+  .refine((value) => !value || z.email().safeParse(value).success, {
+    message: 'Zadejte platný e-mail'
+  })
 
 // Superset of fields the ContactForm can work with
 export type ContactFormValues = ContactFormSchema & {
@@ -105,6 +113,7 @@ export const ContactForm = <T extends ContactFormValues = ContactFormValues>({
     <Form {...form}>
       <form
         onSubmit={form.handleSubmit(onSubmit)}
+        noValidate
         className="grid grid-cols-1 gap-4 md:grid-cols-2"
       >
         <FormField
@@ -190,12 +199,15 @@ export const ContactForm = <T extends ContactFormValues = ContactFormValues>({
         <FormField
           control={form.control}
           name={asPath('vat_no')}
-          disabled={displayVatPayer ? !form.watch(asPath('vat_payer')) : false}
           render={({ field }) => (
             <FormItem>
               <FormLabel>{fieldLabels.vat_no}</FormLabel>
               <FormControl>
-                <Input autoComplete="off" {...field} />
+                <Input
+                  autoComplete="off"
+                  {...field}
+                  disabled={displayVatPayer && !form.watch(asPath('vat_payer'))}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>

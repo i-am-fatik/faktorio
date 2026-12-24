@@ -451,6 +451,12 @@ export const NewInvoicePage = () => {
   const contact = contacts.find(
     (contact) => contact.id === formValues.client_contact_id
   )
+  const missing = [
+    !contact && 'Vyberte odběratele.',
+    total === 0 && 'Doplňte cenu položky.'
+  ]
+    .filter(Boolean)
+    .join(' ')
   const isCzkInvoice = formValues.currency !== 'CZK'
   const exchangeRate = formValues.exchange_rate ?? 1
   const dueDate = djs(formValues.taxable_fulfillment_due)
@@ -819,13 +825,18 @@ export const NewInvoicePage = () => {
             <ButtonWithLoader
               autoFocus
               isLoading={createInvoice.isPending}
-              disabled={!contact || total === 0}
+              disabled={Boolean(missing)}
               type="submit"
               tabIndex={-1}
             >
               Vytvořit fakturu a přejít na náhled a odeslání
             </ButtonWithLoader>
           </Center>
+          {missing && (
+            <p className="mt-2 text-center text-sm text-muted-foreground">
+              {missing}
+            </p>
+          )}
         </form>
       </Form>
     </div>
