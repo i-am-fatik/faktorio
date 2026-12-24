@@ -9,9 +9,9 @@ import {
   type TestDatabase,
   testInvoice
 } from './openTestDatabase'
-import { openTestEvolu } from './openTestEvolu'
+import { openTestEvolu, type TestEvolu } from './openTestEvolu'
 
-let evolu: Awaited<ReturnType<typeof openTestEvolu>>
+let evolu: TestEvolu
 beforeEach(async () => {
   evolu = await openTestEvolu()
   return () => evolu[Symbol.asyncDispose]()

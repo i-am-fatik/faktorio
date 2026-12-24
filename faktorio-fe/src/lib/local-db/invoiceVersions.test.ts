@@ -10,9 +10,9 @@ import {
   type TestDatabase,
   testInvoice
 } from './openTestDatabase'
-import { openTestEvolu } from './openTestEvolu'
+import { openTestEvolu, type TestEvolu } from './openTestEvolu'
 
-let evolu: Awaited<ReturnType<typeof openTestEvolu>>
+let evolu: TestEvolu
 beforeEach(async () => {
   evolu = await openTestEvolu()
   return () => evolu[Symbol.asyncDispose]()
@@ -89,7 +89,7 @@ it('shows the later of two edits whole and lets the user pick the earlier one', 
     client_name: 'Gama',
     client_city: 'Brno',
     items: [{ unit_price: 3000 }, { unit_price: 300 }],
-    total: 2 * 3000 * 1.21 + 300 * 1.12
+    total: totalWith(3000)
   })
   expect(conflictingPrices(opened)).toEqual([[2000, 3000]])
 
@@ -224,9 +224,9 @@ it('keeps both versions, the other one as a new invoice with the next free numbe
       invoices.map(({ number, total, paid_on }) => [number, [total, paid_on]])
     )
   ).toEqual({
-    '2026-001': [2 * 2000 * 1.21 + 300 * 1.12, '2026-12-10'],
-    '2026-002': [2 * 500 * 1.21 + 300 * 1.12, null],
-    '2026-003': [2 * 3000 * 1.21 + 300 * 1.12, null]
+    '2026-001': [totalWith(2000), '2026-12-10'],
+    '2026-002': [totalWith(500), null],
+    '2026-003': [totalWith(3000), null]
   })
 })
 

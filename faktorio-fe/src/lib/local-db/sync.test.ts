@@ -255,6 +255,11 @@ const openSyncing = async (
 const serversOf = ({ sync }: Awaited<ReturnType<typeof openSyncing>>) =>
   sync.servers.get().map(({ url }) => url)
 
+const waitForServers = (
+  device: Parameters<typeof serversOf>[0],
+  urls: RelayUrl[]
+) => vi.waitFor(() => expect(serversOf(device)).toEqual(urls), timeout)
+
 describe('with another server', () => {
   let other: typeof relay
   beforeEach(async () => {
@@ -343,10 +348,7 @@ describe('with another server', () => {
     expect(await notebook.sync.bringUpToDate()).toBe(true)
 
     const phone = await openSyncing(owner, other.url, [relay.url])
-    await vi.waitFor(
-      () => expect(serversOf(phone)).toEqual([relay.url, other.url]),
-      timeout
-    )
+    await waitForServers(phone, [relay.url, other.url])
     await phone.waitFor('Disconnected')
     await saveInvoice(phone, '2026-001')
     expect(await phone.sync.findProvisionalNumbers()).toMatchObject([
@@ -409,10 +411,7 @@ describe('with another server', () => {
       'Hlavní server změníte'
     )
     await notebook.sync.chooseMainServer(other.url, () => true)
-    await vi.waitFor(
-      () => expect(serversOf(notebook)).toEqual([other.url, relay.url]),
-      timeout
-    )
+    await waitForServers(notebook, [other.url, relay.url])
     await notebook.waitFor('Synced')
     notebook.stop()
   })
@@ -426,10 +425,7 @@ describe('with another server', () => {
       timeout
     )
     await notebook.sync.addServer(other.url)
-    await vi.waitFor(
-      () => expect(serversOf(notebook)).toEqual([relay.url, other.url]),
-      timeout
-    )
+    await waitForServers(notebook, [relay.url, other.url])
     notebook.stop()
   })
 
@@ -441,10 +437,7 @@ describe('with another server', () => {
     await storeServer(phone.evolu, other.url)
     await storeMainServer(phone.evolu, relay.url)
     await notebook.sync.chooseMainServer(other.url)
-    await vi.waitFor(
-      () => expect(serversOf(notebook)).toEqual([other.url, relay.url]),
-      timeout
-    )
+    await waitForServers(notebook, [other.url, relay.url])
 
     connectToRelays(phone.evolu, [relay.url])
     expect(await finishSync(phone.evolu, phone.deps, relay.url, timeout)).toBe(
@@ -461,10 +454,7 @@ describe('with another server', () => {
     const phone = await openSyncing(owner, relay.url)
     await phone.waitFor('Synced')
     await notebook.sync.removeServer(other.url)
-    await vi.waitFor(
-      () => expect(serversOf(phone)).toEqual([relay.url]),
-      timeout
-    )
+    await waitForServers(phone, [relay.url])
     expect(serversOf(notebook)).toEqual([relay.url])
     notebook.stop()
     phone.stop()
@@ -482,7 +472,7 @@ describe('with another server', () => {
       expect(notebook.sync.servers.get()[1].status.type).toBe('Synced')
     }, timeout)
     await notebook.sync.removeServer(relay.url)
-    await vi.waitFor(() => expect(serversOf(notebook)).toEqual([other.url]))
+    await waitForServers(notebook, [other.url])
     await expect(notebook.sync.removeServer(other.url)).rejects.toThrow(
       'Poslední server odebrat nejde'
     )

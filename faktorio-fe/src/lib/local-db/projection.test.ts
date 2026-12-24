@@ -10,10 +10,10 @@ import {
   type TestDatabase,
   testInvoice
 } from './openTestDatabase'
-import { openTestEvolu } from './openTestEvolu'
+import { openTestEvolu, type TestEvolu } from './openTestEvolu'
 import { findNewestWrite } from './storedChanges'
 
-let evolu: Awaited<ReturnType<typeof openTestEvolu>>
+let evolu: TestEvolu
 beforeEach(async () => {
   evolu = await openTestEvolu()
   return () => evolu[Symbol.asyncDispose]()
@@ -26,7 +26,9 @@ const open = () => openTestDatabase(evolu)
 const openWithContact = async () => {
   const opened = await open()
   await fillInvoicingDetails(opened)
-  return { ...opened, alfa: await createTestContact(opened, 'Alfa', 'Brno') }
+  const alfa = await createTestContact(opened, 'Alfa', 'Brno')
+  await opened.saveChanges()
+  return { ...opened, alfa }
 }
 const count = ({ database }: TestDatabase, table: string) =>
   database.exec(`SELECT count(*) FROM ${table}`)[0].values[0][0]
@@ -249,7 +251,7 @@ it('keeps an IBAN stored without a bank account', async () => {
 })
 
 it('keeps a contact from one of two edits, never a mix', async () => {
-  await (await openWithContact()).saveChanges()
+  await openWithContact()
   const [here, elsewhere] = [await open(), await open()]
   here.database.run("UPDATE contact SET name = 'Beta', city = 'Praha'")
   await here.saveChanges()
@@ -289,7 +291,6 @@ it('leaves out an incomplete row until the rest arrives and fills in defaults', 
 
 it('keeps a contact edited after it was deleted in another place', async () => {
   const first = await openWithContact()
-  await first.saveChanges()
   const [here, elsewhere] = [await open(), await open()]
   await here.caller.contacts.delete(first.alfa)
   await here.saveChanges()
@@ -307,7 +308,6 @@ it('keeps a contact edited after it was deleted in another place', async () => {
 
 it('keeps an invoice whose contact was deleted in another place', async () => {
   const first = await openWithContact()
-  await first.saveChanges()
   const [here, elsewhere] = [await open(), await open()]
   await here.caller.invoices.create(testInvoice(first.alfa, '2026-001'))
   await elsewhere.caller.contacts.delete(first.alfa)
@@ -328,7 +328,6 @@ const refusal = (action: Promise<unknown>) =>
 
 it('shows and stores only what was stored after a change is refused', async () => {
   const opened = await openWithContact()
-  await opened.saveChanges()
   const id = await opened.change(() =>
     opened.caller.invoices.create(testInvoice(opened.alfa, '2026-001'))
   )
@@ -355,7 +354,6 @@ it('shows and stores only what was stored after a change is refused', async () =
 
 it('stores nothing of a refused change of several records', async () => {
   const opened = await openWithContact()
-  await opened.saveChanges()
   const addBoth = opened.change(() =>
     opened.caller.contacts.upsertMany([
       { name: 'Beta' },
@@ -369,7 +367,6 @@ it('stores nothing of a refused change of several records', async () => {
 
 it('fills the database again before the next change when that failed', async () => {
   const opened = await openWithContact()
-  await opened.saveChanges()
   const loadQuery = vi.spyOn(evolu, 'loadQuery')
   const refused = opened.change(async () => {
     opened.database.run("UPDATE contact SET name = 'Gama'")
@@ -386,7 +383,6 @@ it('fills the database again before the next change when that failed', async () 
 
 it('shows a change from elsewhere after the next change when a refresh failed', async () => {
   const opened = await openWithContact()
-  await opened.saveChanges()
   const elsewhere = await open()
   await elsewhere.change(() =>
     elsewhere.caller.contacts.create({ name: 'Beta' })
@@ -399,10 +395,12 @@ it('shows a change from elsewhere after the next change when a refresh failed', 
 
 it('is filled again when another place stores a change, until it unsubscribes', async () => {
   expect(await findNewestWrite(evolu)).toBeUndefined()
-  const [here, elsewhere] = [await open(), await openWithContact()]
+  const [here, elsewhere] = [await open(), await open()]
   const onRefreshed = vi.fn()
   const unsubscribe = here.subscribe(onRefreshed)
-  await elsewhere.saveChanges()
+  await elsewhere.change(() =>
+    elsewhere.caller.contacts.create({ name: 'Alfa' })
+  )
   await vi.waitFor(async () =>
     expect(await here.caller.contacts.all()).toHaveLength(1)
   )
@@ -420,7 +418,6 @@ it('is filled again when another place stores a change, until it unsubscribes', 
 
 it('tells the pages to read again after a refused change', async () => {
   const opened = await openWithContact()
-  await opened.saveChanges()
   const readContacts = vi.fn(() => count(opened, 'contact'))
   opened.subscribe(readContacts)
   await vi.waitFor(() => expect(readContacts).toHaveBeenCalled())
@@ -438,7 +435,6 @@ it.each([
   { numbers: ['2026-001', '2026-001'], indexes: 0 }
 ])('exports $numbers with $indexes unique index', async (expected) => {
   const opened = await openWithContact()
-  await opened.saveChanges()
   const places = [opened, await open()]
   for (const [index, number] of expected.numbers.entries()) {
     const { change, caller } = places[index]
@@ -456,7 +452,6 @@ it.each([
 
 it('runs changes one after another, each with what its user saw', async () => {
   const opened = await openWithContact()
-  await opened.saveChanges()
   const { caller, change } = opened
   const id = await change(() =>
     caller.invoices.create(testInvoice(opened.alfa, '2026-001'))
@@ -485,7 +480,6 @@ it('runs changes one after another, each with what its user saw', async () => {
 
 it('saves a form opened before the database was filled again', async () => {
   const opened = await openWithContact()
-  await opened.saveChanges()
   const { caller, change } = opened
   const create = (number: string) =>
     change(() => caller.invoices.create(testInvoice(opened.alfa, number)))
@@ -521,7 +515,6 @@ it('saves a form opened before the database was filled again', async () => {
 
 it('saves a form again after saving it without items was refused', async () => {
   const opened = await openWithContact()
-  await opened.saveChanges()
   const { caller, change } = opened
   const { invoice, items } = testInvoice(opened.alfa, '2026-002')
   await change(() =>
@@ -539,7 +532,6 @@ it('saves a form again after saving it without items was refused', async () => {
 
 it('replaces the default bank account', async () => {
   const opened = await openWithContact()
-  await opened.saveChanges()
   const { name, street, city, zip, country } =
     (await opened.caller.invoicingDetails())!
   await opened.change(() =>
@@ -561,7 +553,6 @@ it('refuses a change while the clock is behind the stored ones', async () => {
   const now = Date.now()
   vi.useFakeTimers({ toFake: ['Date'], now: now + 24 * 3600_000 })
   const opened = await openWithContact()
-  await opened.saveChanges()
   const addBeta = () =>
     opened.change(() => opened.caller.contacts.create({ name: 'Beta' }))
   vi.setSystemTime(now)
@@ -575,7 +566,6 @@ it('refuses a change while the clock is behind the stored ones', async () => {
 
 it('opens with a shared number, refuses a third one and lets one be renumbered', async () => {
   const first = await openWithContact()
-  await first.saveChanges()
   const [here, elsewhere] = [await open(), await open()]
   const ids = [
     await here.caller.invoices.create(testInvoice(first.alfa, '2026-002')),

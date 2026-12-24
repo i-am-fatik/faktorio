@@ -25,7 +25,7 @@ it.each([
   ['removed here', 'ac', 'abc', 'abc', 'a* c'],
   ['removed elsewhere', 'abc', 'abc', 'ac', 'a* c'],
   ['removed here, the next one elsewhere', 'bc', 'abc', 'ab', 'b*']
-])('keeps what is %s', (_, typed, loaded, stored, merged) => {
+])('merges accounts %s', (_, typed, loaded, stored, merged) => {
   expect(
     summary(
       mergeBankAccounts(accounts(typed), accounts(loaded), accounts(stored))
