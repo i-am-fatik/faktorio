@@ -5,12 +5,12 @@ import { Label } from '@/components/ui/label'
 import { ButtonLink } from '@/components/ui/link'
 import { importDatabase } from '@/lib/local-db/localDatabases'
 import { SetupScreen } from './SetupScreen'
-import { useNewDatabase } from './useNewDatabase'
+import { useStoreAndOpen } from './useStoreAndOpen'
 
 export const ImportDatabase = () => {
   const [file, setFile] = useState<File>()
   const { isStoring, problem, setProblem, storeAndOpen } =
-    useNewDatabase('/start/phrase')
+    useStoreAndOpen('/start/phrase')
 
   const importFile = async (event: FormEvent) => {
     event.preventDefault()
@@ -45,7 +45,7 @@ export const ImportDatabase = () => {
           <Button type="submit" disabled={isStoring}>
             {isStoring ? 'Importuji...' : 'Importovat'}
           </Button>
-          <ButtonLink href="/local-dbs">Zpět</ButtonLink>
+          {!isStoring && <ButtonLink href="/local-dbs">Zpět</ButtonLink>}
         </div>
       </form>
     </SetupScreen>

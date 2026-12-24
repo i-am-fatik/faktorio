@@ -358,6 +358,9 @@ export const importDatabase = (file: File, oldUserId: string) =>
     await removeUnfinishedOwners()
     await refuseUsedName(file.name)
     const content = new Uint8Array(await file.arrayBuffer())
+    if (content.length === 0) {
+      throw new Error('Soubor je prázdný.')
+    }
     await carryOverFile(file.name, content, oldUserId)
   })
 

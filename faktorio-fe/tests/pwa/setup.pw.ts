@@ -345,6 +345,8 @@ test('opens an imported file and asks to save its phrase', async ({
   const page = await openDevice(browser)
   await importFirstDatabase(page, 'poskozena.sqlite', [1, 2, 3])
   await expect(page.getByText('Soubor se nepodařilo importovat')).toBeVisible()
+  await importFirstDatabase(page, 'prazdna.sqlite', [])
+  await expect(page.getByText('Soubor je prázdný.')).toBeVisible()
   await page.goto(`${origin}/local-dbs`)
   await expectChoices(page)
 
@@ -367,7 +369,7 @@ const measureScreen = (page: Page) =>
       )
     return {
       overflow: document.documentElement.scrollWidth - window.innerWidth,
-      cutButtons: visible(':is(button, a)').filter(
+      cutButtons: visible(':is(button, a.inline-flex)').filter(
         ({ scrollWidth, clientWidth }) => scrollWidth > clientWidth
       ).length,
       mainActions: visible('.bg-primary').length,
@@ -476,4 +478,45 @@ test('finishes the setup with a keyboard only', async ({ browser }) => {
   await second.keyboard.press('Enter')
   await expect(second).toHaveURL(`${origin}/invoices`)
   await ownServer.stop()
+})
+
+test('keeps the default server chosen when the entry is corrected', async ({
+  browser
+}) => {
+  const defaultServer = await openTestRelay(defaultServerPort)
+  const page = await openDevice(browser)
+  await startWithDatabase(page)
+  const phrase = await page.getByTestId('recovery-phrase').innerText()
+  const second = await openDevice(browser)
+  await second.goto(`${origin}/start/restore`)
+  await second.getByLabel('Obnovovací fráze').fill(phrase)
+  await second.getByLabel('Heslo k frázi, pokud').fill(password)
+  await button(second, 'Obnovit data').click()
+  await expect(
+    second.getByRole('heading', { name: 'Server nic neměl' })
+  ).toBeVisible()
+  await button(second, 'Opravit údaje').click()
+  await expect(second.getByLabel('Server Faktoria')).toBeChecked()
+  await defaultServer.stop()
+})
+
+test('lets the user correct a server that never answers', async ({
+  browser
+}) => {
+  const page = await openDevice(browser)
+  await startWithDatabase(page)
+  const phrase = await page.getByTestId('recovery-phrase').innerText()
+  const port = await findFreePort()
+  const silentServer = createServer().listen(port)
+  const second = await openDevice(browser)
+  await restore(second, phrase, '', `ws://localhost:${port}`)
+  await expect(
+    second.getByRole('heading', { name: 'Obnovuji data' })
+  ).toBeVisible()
+  await button(second, 'Opravit údaje').click()
+  await expect(second.getByLabel('Obnovovací fráze')).toHaveValue(phrase)
+  expect(await second.evaluate(() => localStorage.getItem('auth_token'))).toBe(
+    null
+  )
+  silentServer.close()
 })

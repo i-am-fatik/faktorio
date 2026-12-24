@@ -65,7 +65,7 @@ export const serveFrontend = async () => {
   defaultServerPort = await findFreePort()
   process.env.VITE_API_URL = `https://${apiHost}/trpc`
   process.env.VITE_ACCOUNTS = 'false'
-  process.env.VITE_SYNC_SERVER = `ws://localhost:${defaultServerPort}/`
+  process.env.VITE_SYNC_SERVER = `ws://localhost:${defaultServerPort}`
   process.chdir(frontend)
   await build({ logLevel: 'silent', build: { outDir, emptyOutDir: true } })
   const server = await preview({

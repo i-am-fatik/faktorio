@@ -37,8 +37,19 @@ import {
   subscribeToServers
 } from './syncServers'
 
-export const defaultRelay: string =
+const parseRelay = (address: string) => {
+  const url = RelayUrlFromString.fromUnknown(address)
+  if (!url.ok) {
+    throw new Error(
+      'Adresa synchronizačního serveru není platná, má začínat wss://.'
+    )
+  }
+  return url.value
+}
+
+export const defaultRelay: string = parseRelay(
   import.meta.env.VITE_SYNC_SERVER || 'wss://evolu.agora.gripe'
+)
 
 export const connectToRelays = (
   evolu: LocalEvolu,
@@ -116,16 +127,6 @@ export const forgetSync = (ownerId: OwnerId) => {
   localStorage.removeItem(relayKey(ownerId))
   localStorage.removeItem(lastSyncedWriteKey(ownerId))
   localStorage.removeItem(syncTimesKey(ownerId))
-}
-
-const parseRelay = (address: string) => {
-  const url = RelayUrlFromString.fromUnknown(address)
-  if (!url.ok) {
-    throw new Error(
-      'Adresa synchronizačního serveru není platná, má začínat wss://.'
-    )
-  }
-  return url.value
 }
 
 export const rememberRelay = (

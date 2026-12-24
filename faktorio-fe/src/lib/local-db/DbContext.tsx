@@ -26,7 +26,7 @@ interface DbContextType {
   forgetError: () => void
   setActiveDatabase: (dbName: string, user?: UserSelectType) => Promise<boolean>
   clearActiveDatabase: () => void
-  discardIfEmpty: () => Promise<boolean>
+  discardIfEmpty: () => Promise<'discarded' | 'kept' | 'failed'>
   leaveDatabase: (dbName: string) => void
   setLocalUser: (user: UserSelectType) => void
   clearLocalUser: () => void
@@ -166,25 +166,28 @@ export function DbProvider({ children }: DbProviderProps) {
 
   const discardIfEmpty = async () => {
     if (!activeDbName) {
-      return false
+      return 'failed'
     }
     const { deleteIfEmpty } = await import('./localDatabases')
     flushSync(() => {
       setIsLoading(true)
       setLocalDatabase(null)
     })
-    const isDeleted = await deleteIfEmpty(activeDbName).catch((err) => {
+    try {
+      if (!(await deleteIfEmpty(activeDbName))) {
+        await setActiveDatabase(activeDbName)
+        return 'kept'
+      }
+    } catch (err: any) {
       console.error(err)
-      return false
-    })
-    if (!isDeleted) {
       await setActiveDatabase(activeDbName)
-      return false
+      setError(`Databázi se nepodařilo odebrat: ${err.message}`)
+      return 'failed'
     }
     forgetLocalSession()
     setActiveDbName(null)
     setIsLoading(false)
-    return true
+    return 'discarded'
   }
 
   // Set local user with generated ID

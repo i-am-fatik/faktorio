@@ -8,11 +8,31 @@ import { defaultRelay } from '@/lib/local-db/sync'
 import { correctEntry } from './RestoreDatabase'
 import { SetupScreen } from './SetupScreen'
 
+type Outcome = { title: string; problem?: string }
+
+const waiting: Outcome = { title: 'Obnovuji data' }
+const outcomes: Record<string, Outcome | undefined> = {
+  empty: {
+    title: 'Server nic neměl',
+    problem:
+      'Fráze, heslo nebo server mohou být špatně, nebo se databáze nikdy nesynchronizovala.'
+  },
+  Disconnected: {
+    title: 'Server neodpovídá',
+    problem:
+      'Zkontrolujte připojení a adresu serveru. Data se stáhnou, jakmile odpoví.'
+  },
+  Error: {
+    title: 'Synchronizace selhala',
+    problem: 'Server odpověděl, ale data se nepodařilo stáhnout všechna.'
+  }
+}
+
 export const SyncStep = ({
   recoveryPhrase,
   sync
 }: Pick<LocalDatabase, 'recoveryPhrase' | 'sync'>) => {
-  const { discardIfEmpty } = useDb()
+  const { discardIfEmpty, error } = useDb()
   const [, navigate] = useLocation()
   const restore = useSyncExternalStore(sync.restore.subscribe, sync.restore.get)
   const status = useSyncExternalStore(sync.status.subscribe, sync.status.get)
@@ -22,41 +42,33 @@ export const SyncStep = ({
       phrase: recoveryPhrase.words,
       relay: sync.relay.get() ?? defaultRelay
     }
-    const isDiscarded = await discardIfEmpty()
-    if (isDiscarded) {
+    const result = await discardIfEmpty()
+    if (result === 'discarded') {
       correctEntry(entry)
+      navigate('/start/restore', { replace: true })
+    } else if (result === 'kept') {
+      navigate('/invoices', { replace: true })
     }
-    navigate(isDiscarded ? '/start/restore' : '/invoices', { replace: true })
   }
 
   if (restore === 'done') {
     return <Redirect to="/invoices" replace />
   }
-  if (
-    restore === 'pending' &&
-    status.type !== 'Disconnected' &&
-    status.type !== 'Error'
-  ) {
-    return (
-      <SetupScreen title="Obnovuji data">
-        <p aria-live="polite">Stahuji je ze synchronizačního serveru...</p>
-      </SetupScreen>
-    )
-  }
-  const isEmpty = restore === 'empty'
+  const outcome = restore === 'empty' ? 'empty' : status.type
+  const { title, problem } = outcomes[outcome] ?? waiting
   return (
-    <SetupScreen
-      title={isEmpty ? 'Server nic neměl' : 'Server neodpovídá'}
-      problem={
-        isEmpty
-          ? 'Fráze, heslo nebo server mohou být špatně, nebo se databáze nikdy nesynchronizovala.'
-          : 'Zkontrolujte připojení a adresu serveru. Data se stáhnou, jakmile odpoví.'
-      }
-    >
+    <SetupScreen title={title} problem={error ?? problem}>
+      {!problem && (
+        <p aria-live="polite">Stahuji je ze synchronizačního serveru...</p>
+      )}
       <div className="flex flex-wrap gap-2">
-        <Button onClick={correct}>Opravit údaje</Button>
+        <Button variant={problem ? 'default' : 'outline'} onClick={correct}>
+          Opravit údaje
+        </Button>
         <ButtonLink href="/invoices" variant="outline">
-          {isEmpty ? 'Pokračovat s prázdnou databází' : 'Pokračovat bez dat'}
+          {restore === 'empty'
+            ? 'Pokračovat s prázdnou databází'
+            : 'Pokračovat bez čekání'}
         </ButtonLink>
       </div>
     </SetupScreen>

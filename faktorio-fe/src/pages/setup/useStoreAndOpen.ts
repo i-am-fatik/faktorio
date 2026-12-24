@@ -8,7 +8,7 @@ import {
   userNotLoaded
 } from '@/lib/local-db/localUser'
 
-export const useNewDatabase = (nextPage: string) => {
+export const useStoreAndOpen = (nextPage: string) => {
   const { localUser, setLocalUser, setActiveDatabase } = useDb()
   const [, navigate] = useLocation()
   const [isStoring, setIsStoring] = useState(false)

@@ -15,17 +15,15 @@ export const SetupPages = () => {
       <Route path="/start/restore" component={RestoreDatabase} />
       <Route path="/start/import" component={ImportDatabase} />
       {localDatabase && (
-        <Route path="/start/phrase">
-          <PhraseStep {...localDatabase} />
-        </Route>
-      )}
-      {localDatabase && (
-        <Route path="/start/details" component={BillingDetails} />
-      )}
-      {localDatabase && (
-        <Route path="/start/sync">
-          <SyncStep {...localDatabase} />
-        </Route>
+        <>
+          <Route path="/start/phrase">
+            <PhraseStep {...localDatabase} />
+          </Route>
+          <Route path="/start/details" component={BillingDetails} />
+          <Route path="/start/sync">
+            <SyncStep {...localDatabase} />
+          </Route>
+        </>
       )}
       <Route>
         <Redirect to="/local-dbs" replace />

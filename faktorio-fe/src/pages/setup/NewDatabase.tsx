@@ -12,7 +12,7 @@ import {
 import { defaultRelay } from '@/lib/local-db/sync'
 import { ServerChoice } from './ServerChoice'
 import { SetupScreen } from './SetupScreen'
-import { useNewDatabase } from './useNewDatabase'
+import { useStoreAndOpen } from './useStoreAndOpen'
 
 export const NewDatabase = () => {
   const [name, setName] = useState('firma')
@@ -20,7 +20,7 @@ export const NewDatabase = () => {
   const [passwordAgain, setPasswordAgain] = useState('')
   const [relay, setRelay] = useState(defaultRelay)
   const { isStoring, problem, setProblem, storeAndOpen } =
-    useNewDatabase('/start/phrase')
+    useStoreAndOpen('/start/phrase')
 
   const create = async (event: FormEvent) => {
     event.preventDefault()
@@ -80,7 +80,7 @@ export const NewDatabase = () => {
           <Button type="submit" disabled={isStoring}>
             {isStoring ? 'Vytvářím...' : 'Vytvořit databázi'}
           </Button>
-          <ButtonLink href="/local-dbs">Zpět</ButtonLink>
+          {!isStoring && <ButtonLink href="/local-dbs">Zpět</ButtonLink>}
         </div>
       </form>
     </SetupScreen>

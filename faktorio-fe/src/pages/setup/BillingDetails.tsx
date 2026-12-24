@@ -47,9 +47,9 @@ export const BillingDetails = () => {
     }
   }
 
-  const save = async (company: Required<RegistryCompanyData>) => {
+  const save = async (savedCompany: Required<RegistryCompanyData>) => {
     await upsert.mutateAsync({
-      ...company,
+      ...savedCompany,
       registration_no: registrationDigits,
       vat_payer: isVatPayer
     })
@@ -60,7 +60,8 @@ export const BillingDetails = () => {
   if (stored.isLoading) {
     return <SpinnerContainer loading={true} />
   }
-  if (stored.data && upsert.isIdle) {
+  const hadDetailsBefore = stored.data && upsert.isIdle
+  if (hadDetailsBefore) {
     return <Redirect to="/invoices" replace />
   }
 

@@ -9,7 +9,7 @@ import { findNameProblem } from '@/lib/local-db/localUser'
 import { defaultRelay } from '@/lib/local-db/sync'
 import { ServerChoice } from './ServerChoice'
 import { SetupScreen } from './SetupScreen'
-import { useNewDatabase } from './useNewDatabase'
+import { useStoreAndOpen } from './useStoreAndOpen'
 
 const emptyEntry = { phrase: '', relay: defaultRelay }
 let entryToCorrect = emptyEntry
@@ -24,7 +24,7 @@ export const RestoreDatabase = () => {
   const [password, setPassword] = useState('')
   const [relay, setRelay] = useState(entryToCorrect.relay)
   const { isStoring, problem, setProblem, storeAndOpen } =
-    useNewDatabase('/start/sync')
+    useStoreAndOpen('/start/sync')
   useEffect(() => () => correctEntry(emptyEntry), [])
 
   const restore = async (event: FormEvent) => {
@@ -81,7 +81,7 @@ export const RestoreDatabase = () => {
           <Button type="submit" disabled={isStoring}>
             {isStoring ? 'Obnovuji...' : 'Obnovit data'}
           </Button>
-          <ButtonLink href="/local-dbs">Zpět</ButtonLink>
+          {!isStoring && <ButtonLink href="/local-dbs">Zpět</ButtonLink>}
         </div>
       </form>
     </SetupScreen>
