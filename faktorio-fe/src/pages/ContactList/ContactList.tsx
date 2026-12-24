@@ -230,10 +230,11 @@ export const ContactList = () => {
     if (params.contactId && contactsQuery.data) {
       if (!isAlreadyOpen) {
         filledFromRegistry.current = []
-      } else if (params.contactId === 'new') {
-        return
       }
       if (params.contactId === 'new') {
+        if (isAlreadyOpen) {
+          return
+        }
         newForm.reset({
           name: '',
           street: '',

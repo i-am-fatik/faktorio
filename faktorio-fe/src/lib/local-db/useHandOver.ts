@@ -12,9 +12,6 @@ const findObstacle = (
 ) => {
   const ids = castArray(loaded).map(({ id }) => id)
   const isList = Array.isArray(loaded)
-  if (ids.some((id) => !id)) {
-    return 'Tato faktura už neexistuje.'
-  }
   const conflict = findConflicts().find(
     ({ originalId }) => isList || ids.includes(originalId)
   )

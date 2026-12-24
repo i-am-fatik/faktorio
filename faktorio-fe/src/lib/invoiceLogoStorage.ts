@@ -2,8 +2,8 @@ import { getOpfsRoot } from './local-db/initSql'
 
 const LOCAL_LOGO_PREFIX = 'opfs-logo://'
 const LOGO_DIRECTORY = 'invoice-logos'
-const longestLogoSide = 600
-const longestStoredLogo = 300_000
+const LONGEST_LOGO_SIDE = 600
+const LONGEST_LOGO_DATA_URL = 300_000
 
 const readFileAsDataUrl = async (file: File): Promise<string> => {
   return new Promise((resolve, reject) => {
@@ -66,7 +66,7 @@ const drawToFit = (
   canvas.height = Math.round(image.naturalHeight * scale)
   canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
   const drawn = canvas.toDataURL(type)
-  return drawn.length > longestStoredLogo
+  return drawn.length > LONGEST_LOGO_DATA_URL
     ? drawToFit(image, type, scale / 2)
     : drawn
 }
@@ -76,14 +76,14 @@ export const toStoredLogo = async (file: File) => {
   const original = isSvg
     ? svgTextToDataUrl(await readFileAsText(file))
     : await readFileAsDataUrl(file)
-  if (isSvg && original.length <= longestStoredLogo) {
+  if (isSvg && original.length <= LONGEST_LOGO_DATA_URL) {
     return original
   }
   const image = new Image()
   image.src = original
   await image.decode()
   const scale =
-    longestLogoSide / Math.max(image.naturalWidth, image.naturalHeight)
+    LONGEST_LOGO_SIDE / Math.max(image.naturalWidth, image.naturalHeight)
   return drawToFit(
     image,
     file.type === 'image/jpeg' ? file.type : 'image/png',

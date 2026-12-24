@@ -35,7 +35,6 @@ import { cloneDeep, get, isEqual, isUndefined, omitBy, pickBy } from 'lodash-es'
 import { mergeBankAccounts } from '@/lib/mergeBankAccounts'
 import type { LocalWriteContext } from '@/lib/local-db/seenInvoices'
 import { useQRCodeBase64 } from '@/lib/useQRCodeBase64'
-import { useAuth } from '@/lib/AuthContext'
 import {
   deleteLocalLogo,
   isLocalLogoUrl,
@@ -479,7 +478,6 @@ const BankAccountCard = ({
 }
 
 export const UserInvoicingDetails = () => {
-  const { user } = useAuth()
   const [data, { refetch }] = trpcClient.invoicingDetails.useSuspenseQuery()
   const writeContext = useRef<LocalWriteContext>({})
   const upsert = trpcClient.upsertInvoicingDetails.useMutation({
@@ -762,7 +760,7 @@ export const UserInvoicingDetails = () => {
           ?.startsWith('local_')
 
         let nextLogoUrl: string
-        if (isLocalUser && user?.id) {
+        if (isLocalUser) {
           nextLogoUrl = await toStoredLogo(file)
         } else {
           const base64Data = await new Promise<string>((resolve, reject) => {
@@ -807,7 +805,7 @@ export const UserInvoicingDetails = () => {
         event.target.value = ''
       }
     },
-    [form, uploadInvoiceLogo, user?.id]
+    [form, uploadInvoiceLogo]
   )
 
   useEffect(() => {
