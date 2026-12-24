@@ -324,11 +324,11 @@ export const openSync = async (
         )
       )
       await rememberLastSyncedWrite()
-      if (isSynced()) {
+      if (described.some(({ status }) => status.type === 'Synced')) {
         await checkRestore()
-        if (restore.get() === 'done') {
-          await storeFirstServer()
-        }
+      }
+      if (isSynced() && restore.get() === 'done') {
+        await storeFirstServer()
       }
     }
     reconnect()

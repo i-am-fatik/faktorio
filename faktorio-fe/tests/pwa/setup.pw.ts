@@ -40,10 +40,12 @@ const startWithDatabase = async (page: Page) => {
   await page.waitForURL(`${origin}/start/phrase`)
 }
 
-const answerFromRegistry = (page: Page, company: object | undefined) =>
-  page.route('https://ares.gov.cz/**', (route) =>
-    company ? route.fulfill({ json: company }) : route.abort()
-  )
+const answerFromRegistry = (page: Page, company?: object) =>
+  page.route('https://ares.gov.cz/**', async (route) => {
+    if (company) {
+      await route.fulfill({ json: company })
+    }
+  })
 
 const openDevice = async (browser: Browser) => {
   const context = await browser.newContext()
@@ -191,7 +193,7 @@ for (const [title, dic] of [
 
 test('offers the full form when ARES does not answer', async ({ browser }) => {
   const page = await openDevice(browser)
-  await answerFromRegistry(page, undefined)
+  await answerFromRegistry(page)
   await startWithDatabase(page)
   await button(page, 'Později').click()
   await page.getByLabel('IČO').fill('123')

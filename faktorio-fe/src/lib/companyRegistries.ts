@@ -51,7 +51,8 @@ export const fetchCompanyFromRegistry = async (
 
   if (registry === 'ares') {
     const aresResponse = await fetch(
-      `https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/${normalizedRegistrationNo}`
+      `https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/${normalizedRegistrationNo}`,
+      { signal: AbortSignal.timeout(10_000) }
     )
     if (!aresResponse.ok) {
       throw new Error(`ARES request failed: ${aresResponse.status}`)

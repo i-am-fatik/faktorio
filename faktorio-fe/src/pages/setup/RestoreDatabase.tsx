@@ -14,7 +14,7 @@ import { useStoreAndOpen } from './useStoreAndOpen'
 const emptyEntry = { phrase: '', relay: defaultRelay }
 let entryToCorrect = emptyEntry
 
-export const correctEntry = (entry: typeof emptyEntry) => {
+export const keepEntryToCorrect = (entry: typeof emptyEntry) => {
   entryToCorrect = entry
 }
 
@@ -25,7 +25,7 @@ export const RestoreDatabase = () => {
   const [relay, setRelay] = useState(entryToCorrect.relay)
   const { isStoring, problem, setProblem, storeAndOpen } =
     useStoreAndOpen('/start/sync')
-  useEffect(() => () => correctEntry(emptyEntry), [])
+  useEffect(() => () => keepEntryToCorrect(emptyEntry), [])
 
   const restore = async (event: FormEvent) => {
     event.preventDefault()

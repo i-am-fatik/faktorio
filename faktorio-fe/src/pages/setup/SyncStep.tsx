@@ -5,17 +5,23 @@ import { ButtonLink } from '@/components/ui/link'
 import { useDb } from '@/lib/local-db/DbContext'
 import type { LocalDatabase } from '@/lib/local-db/localDatabases'
 import { defaultRelay } from '@/lib/local-db/sync'
-import { correctEntry } from './RestoreDatabase'
+import { keepEntryToCorrect } from './RestoreDatabase'
 import { SetupScreen } from './SetupScreen'
 
-type Outcome = { title: string; problem?: string }
+type Status = ReturnType<LocalDatabase['sync']['status']['get']>['type']
 
-const waiting: Outcome = { title: 'Obnovuji data' }
-const outcomes: Record<string, Outcome | undefined> = {
+const waiting = { title: 'Obnovuji data', problem: undefined }
+const outcomes = {
+  Syncing: waiting,
+  Synced: waiting,
   empty: {
     title: 'Server nic neměl',
     problem:
       'Fráze, heslo nebo server mohou být špatně, nebo se databáze nikdy nesynchronizovala.'
+  },
+  NoRelays: {
+    title: 'Synchronizace je vypnutá',
+    problem: 'Zapnete ji ve správě lokálních databází.'
   },
   Disconnected: {
     title: 'Server neodpovídá',
@@ -26,7 +32,7 @@ const outcomes: Record<string, Outcome | undefined> = {
     title: 'Synchronizace selhala',
     problem: 'Server odpověděl, ale data se nepodařilo stáhnout všechna.'
   }
-}
+} satisfies Record<Status | 'empty', { title: string; problem?: string }>
 
 export const SyncStep = ({
   recoveryPhrase,
@@ -44,7 +50,7 @@ export const SyncStep = ({
     }
     const result = await discardIfEmpty()
     if (result === 'discarded') {
-      correctEntry(entry)
+      keepEntryToCorrect(entry)
       navigate('/start/restore', { replace: true })
     } else if (result === 'kept') {
       navigate('/invoices', { replace: true })
@@ -54,8 +60,8 @@ export const SyncStep = ({
   if (restore === 'done') {
     return <Redirect to="/invoices" replace />
   }
-  const outcome = restore === 'empty' ? 'empty' : status.type
-  const { title, problem } = outcomes[outcome] ?? waiting
+  const { title, problem } =
+    outcomes[restore === 'empty' ? 'empty' : status.type]
   return (
     <SetupScreen title={title} problem={error ?? problem}>
       {!problem && (

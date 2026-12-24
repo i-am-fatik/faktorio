@@ -172,22 +172,26 @@ export function DbProvider({ children }: DbProviderProps) {
     flushSync(() => {
       setIsLoading(true)
       setLocalDatabase(null)
+      setError(null)
     })
-    try {
-      if (!(await deleteIfEmpty(activeDbName))) {
-        await setActiveDatabase(activeDbName)
-        return 'kept'
-      }
-    } catch (err: any) {
+    let failure: string | undefined
+    const isDeleted = await deleteIfEmpty(activeDbName).catch((err) => {
       console.error(err)
-      await setActiveDatabase(activeDbName)
-      setError(`Databázi se nepodařilo odebrat: ${err.message}`)
+      failure = `Databázi se nepodařilo odebrat: ${err.message}`
+      return false
+    })
+    if (isDeleted) {
+      forgetLocalSession()
+      setActiveDbName(null)
+      setIsLoading(false)
+      return 'discarded'
+    }
+    await setActiveDatabase(activeDbName)
+    if (failure) {
+      setError(failure)
       return 'failed'
     }
-    forgetLocalSession()
-    setActiveDbName(null)
-    setIsLoading(false)
-    return 'discarded'
+    return 'kept'
   }
 
   // Set local user with generated ID
