@@ -1,15 +1,12 @@
 import { Fragment, useState, useEffect, useCallback } from 'react'
-import {
-  deleteDatabase,
-  exportDatabase,
-  listDatabases
-} from '../lib/local-db/localDatabases'
+import { listDatabases } from '../lib/local-db/localDatabases'
 import { useDb } from '../lib/local-db/DbContext'
 import {
   defaultUser,
   storeLocalAuthToken,
   userNotLoaded
 } from '../lib/local-db/localUser'
+import { DatabaseMenu } from '../components/DatabaseMenu'
 import { RecoveryPhrase } from '../components/RecoveryPhrase'
 import { SyncSettings } from '../components/SyncSettings'
 import { accountsOffered, useAuth } from '../lib/AuthContext'
@@ -18,14 +15,12 @@ import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { Button } from '../components/ui/button'
 import { ButtonLink } from '../components/ui/link'
-import { Download, Database, LogOut } from 'lucide-react'
+import { Database, LogOut } from 'lucide-react'
 
 export function LocalDbManagementPage() {
   const [dbFiles, setDbFiles] = useState<string[]>()
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState<string | null>(null)
-  const [isDeleting, setIsDeleting] = useState<string | null>(null)
-  const [isExporting, setIsExporting] = useState<string | null>(null)
   const [isDeactivating, setIsDeactivating] = useState(false)
 
   // User form state
@@ -119,26 +114,6 @@ export function LocalDbManagementPage() {
     }
   }
 
-  const handleDeleteDb = async (filename: string) => {
-    if (!confirm(`Opravdu chcete smazat databázi '${filename}'?`)) {
-      return
-    }
-
-    setError(null)
-    setSuccess(null)
-    setIsDeleting(filename)
-    try {
-      await deleteDatabase(filename)
-      await loadFiles() // Refresh the list
-      setSuccess(`Databáze '${filename}' byla úspěšně smazána.`)
-    } catch (err: any) {
-      console.error('Error deleting database:', err)
-      setError(`Chyba při mazání databáze: ${err.message || 'Neznámá chyba'}`)
-    } finally {
-      setIsDeleting(null)
-    }
-  }
-
   const handleDeactivateDb = async () => {
     if (!activeDbName) return
 
@@ -191,25 +166,6 @@ export function LocalDbManagementPage() {
         `Nepodařilo se uložit uživatelské údaje: ${err.message || 'Neznámá chyba'}`
       )
       setIsSavingUser(false)
-    }
-  }
-
-  const handleExportDb = async (filename: string) => {
-    setError(null)
-    setSuccess(null)
-    if (localUser === undefined) {
-      setError(userNotLoaded)
-      return
-    }
-    setIsExporting(filename)
-    try {
-      await exportDatabase(filename, localUser ?? defaultUser)
-      setSuccess(`Databáze '${filename}' byla úspěšně exportována.`)
-    } catch (err: any) {
-      console.error('Error exporting database:', err)
-      setError(`Chyba při exportu databáze: ${err.message || 'Neznámá chyba'}`)
-    } finally {
-      setIsExporting(null)
     }
   }
 
@@ -370,12 +326,7 @@ export function LocalDbManagementPage() {
                 <div className="space-x-2">
                   <Button
                     onClick={() => handleLoadDb(file)}
-                    disabled={
-                      isDbLoading ||
-                      isDeleting === file ||
-                      activeDbName === file ||
-                      isExporting === file
-                    }
+                    disabled={isDbLoading || activeDbName === file}
                     variant="default"
                     size="sm"
                   >
@@ -383,25 +334,7 @@ export function LocalDbManagementPage() {
                       ? 'Načítám...'
                       : 'Načíst'}
                   </Button>
-                  <Button
-                    onClick={() => handleExportDb(file)}
-                    disabled={isExporting === file}
-                    variant="outline"
-                    size="sm"
-                  >
-                    <Download className="h-4 w-4 mr-1" />
-                    {isExporting === file ? 'Exportuji...' : 'Export'}
-                  </Button>
-                  <Button
-                    onClick={() => handleDeleteDb(file)}
-                    disabled={
-                      isDbLoading || isDeleting === file || isExporting === file
-                    }
-                    variant="destructive"
-                    size="sm"
-                  >
-                    {isDeleting === file ? 'Mažu...' : 'Smazat'}
-                  </Button>
+                  <DatabaseMenu name={file} onDeleted={loadFiles} />
                 </div>
               </li>
             ))}
