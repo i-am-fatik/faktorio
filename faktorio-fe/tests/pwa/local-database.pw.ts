@@ -1107,6 +1107,7 @@ test('leads to the local databases instead of accounts on a server', async ({
   await page.goto(`${origin}/privacy`)
   await page.getByRole('link', { name: 'Faktorio', exact: true }).click()
   await expect(page).toHaveURL(`${origin}/local-dbs`)
+  expect(sentElsewhere.join()).not.toContain('czechlaunch')
 })
 
 test('shows the invoices of an open database at the start', async ({
