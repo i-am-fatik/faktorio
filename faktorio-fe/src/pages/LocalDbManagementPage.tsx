@@ -8,6 +8,14 @@ import {
   listDatabases
 } from '../lib/local-db/localDatabases'
 import { useDb } from '../lib/local-db/DbContext'
+import {
+  defaultUser,
+  findNameProblem,
+  findPasswordProblem,
+  shortestPassword,
+  storeLocalAuthToken,
+  userNotLoaded
+} from '../lib/local-db/localUser'
 import { AddSharedDatabase } from '../components/AddSharedDatabase'
 import { RecoveryPhrase } from '../components/RecoveryPhrase'
 import { SyncSettings } from '../components/SyncSettings'
@@ -16,24 +24,6 @@ import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { Button } from '../components/ui/button'
 import { Download, Upload, Database, LogOut } from 'lucide-react'
-import { createId } from '@paralleldrive/cuid2'
-import { UserSelectType } from 'faktorio-db/schema'
-
-const defaultUser: UserSelectType = {
-  id: createId(),
-  name: 'uzivatel',
-  email: '',
-  passwordHash: null,
-  pictureUrl: null,
-  googleId: null,
-  createdAt: new Date(),
-  updatedAt: new Date()
-}
-
-const userNotLoaded =
-  'Uložené uživatelské údaje se nenačetly. Obnovte stránku a zkuste to znovu.'
-
-const shortestPassword = 12
 
 export function LocalDbManagementPage() {
   const [dbFiles, setDbFiles] = useState<string[]>()
@@ -107,38 +97,14 @@ export function LocalDbManagementPage() {
     }
   }, [success])
 
-  // Helper function to store authentication token for local mode
-  const storeLocalAuthToken = (user: UserSelectType) => {
-    // Create a "fake" token for local mode
-    const token = `local_${user.id}`
-    // Store auth info in localStorage, similar to how regular login works
-    localStorage.setItem('auth_token', token)
-    localStorage.setItem(
-      'auth_user',
-      JSON.stringify({
-        id: user.id,
-        email: user.email,
-        fullName: user.name,
-        isLocalUser: true // Add a flag to indicate this is a local user
-      })
-    )
-  }
-
   const createNamedDatabase = async (
     name: string,
     create: (filename: string) => Promise<void>
   ) => {
     const trimmedName = name.trim()
-    if (!trimmedName) {
-      setError('Název databáze nemůže být prázdný.')
-      return
-    }
-
-    // Basic validation for filename characters (optional but good practice)
-    if (!/^[a-zA-Z0-9_-]+$/.test(trimmedName)) {
-      setError(
-        'Název databáze může obsahovat pouze písmena, číslice, podtržítka a pomlčky.'
-      )
+    const nameProblem = findNameProblem(trimmedName)
+    if (nameProblem) {
+      setError(nameProblem)
       return
     }
 
@@ -173,13 +139,12 @@ export function LocalDbManagementPage() {
   }
 
   const handleCreateDb = async () => {
-    if (newDbPassword !== newDbPasswordAgain) {
-      setError('Hesla se liší.')
-      return
-    }
-    const passwordLength = [...newDbPassword.normalize('NFC')].length
-    if (passwordLength > 0 && passwordLength < shortestPassword) {
-      setError(`Heslo musí mít alespoň ${shortestPassword} znaků.`)
+    const passwordProblem = findPasswordProblem(
+      newDbPassword,
+      newDbPasswordAgain
+    )
+    if (passwordProblem) {
+      setError(passwordProblem)
       return
     }
     await createNamedDatabase(newDbName, (filename) =>
@@ -421,7 +386,6 @@ export function LocalDbManagementPage() {
           {error}
         </div>
       )}
-
       {/* User form always visible when not authenticated or when in local mode */}
       {(!token || isLocalUser) && !activeDbName && renderUserForm()}
 

@@ -1,0 +1,53 @@
+import { createId } from '@paralleldrive/cuid2'
+import type { UserSelectType } from 'faktorio-db/schema'
+
+export const defaultUser: UserSelectType = {
+  id: createId(),
+  name: 'uzivatel',
+  email: '',
+  passwordHash: null,
+  pictureUrl: null,
+  googleId: null,
+  createdAt: new Date(),
+  updatedAt: new Date()
+}
+
+export const userNotLoaded =
+  'Uložené uživatelské údaje se nenačetly. Obnovte stránku a zkuste to znovu.'
+
+// Helper function to store authentication token for local mode
+export const storeLocalAuthToken = (user: UserSelectType) => {
+  // Store auth info in localStorage, similar to how regular login works
+  localStorage.setItem('auth_token', `local_${user.id}`)
+  localStorage.setItem(
+    'auth_user',
+    JSON.stringify({
+      id: user.id,
+      email: user.email,
+      fullName: user.name,
+      isLocalUser: true // Add a flag to indicate this is a local user
+    })
+  )
+}
+
+export const shortestPassword = 12
+
+export const findPasswordProblem = (password: string, repeated: string) => {
+  if (password !== repeated) {
+    return 'Hesla se liší.'
+  }
+  const { length } = [...password.normalize('NFC')]
+  return length > 0 && length < shortestPassword
+    ? `Heslo musí mít alespoň ${shortestPassword} znaků.`
+    : undefined
+}
+
+export const findNameProblem = (name: string) => {
+  if (!name) {
+    return 'Název databáze nemůže být prázdný.'
+  }
+  // Basic validation for filename characters (optional but good practice)
+  return /^[a-zA-Z0-9_-]+$/.test(name)
+    ? undefined
+    : 'Název databáze může obsahovat pouze písmena, číslice, podtržítka a pomlčky.'
+}
