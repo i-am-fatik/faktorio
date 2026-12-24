@@ -167,7 +167,7 @@ test('smoke', async ({ page }) => {
   )
 
   // Save the changes
-  await page.getByRole('button', { name: 'Uložit změny na faktuře' }).click()
+  await page.getByRole('button', { name: 'Uložit změny' }).click()
 
   // Verify we're navigated back to the invoice detail page
   await expect(page).toHaveURL(/\/invoices\/[^/]+$/, { timeout: 10000 })

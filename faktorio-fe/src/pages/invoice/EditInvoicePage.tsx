@@ -1,3 +1,4 @@
+import { useIsPhone } from '@/hooks/useIsPhone'
 import { useDb } from '@/lib/local-db/DbContext'
 import { seenInvoicesContext } from '@/lib/local-db/seenInvoices'
 import { trpcClient } from '@/lib/trpcClient'
@@ -313,6 +314,17 @@ export const EditInvoicePage = () => {
   const isCzkInvoice = formValues.currency !== 'CZK'
   const exchangeRate = formValues.exchange_rate ?? 1
 
+  const isPhone = useIsPhone()
+  const saveButton = (
+    <ButtonWithLoader
+      isLoading={updateInvoice.isPending}
+      disabled={!form.formState.isDirty || updateInvoice.isPending}
+      type="submit"
+    >
+      Uložit změny
+    </ButtonWithLoader>
+  )
+
   return (
     <div>
       <h2 className="mb-5">Upravit fakturu {invoice.number}</h2>
@@ -349,7 +361,7 @@ export const EditInvoicePage = () => {
             navigate(`/invoices/${invoice.id}`)
           })}
         >
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <FormField
               control={form.control}
               name="number"
@@ -366,7 +378,7 @@ export const EditInvoicePage = () => {
               control={form.control}
               name="client_contact_id"
               render={({ field }) => (
-                <FormItem className="flex flex-col flew-grow col-span-2">
+                <FormItem className="flex flex-col flew-grow md:col-span-2">
                   <FormLabel>Odběratel</FormLabel>
                   <FormControl>
                     <ContactComboBox {...field} />
@@ -419,7 +431,7 @@ export const EditInvoicePage = () => {
                 <FormItem>
                   <FormLabel>Splatnost (v dnech)</FormLabel>
                   <FormControl>
-                    <Input type="number" {...field} />
+                    <Input type="number" inputMode="numeric" {...field} />
                   </FormControl>
                 </FormItem>
               )}
@@ -462,6 +474,7 @@ export const EditInvoicePage = () => {
                     <FormControl>
                       <Input
                         type="number"
+                        inputMode="decimal"
                         min={0}
                         step={0.01}
                         {...field}
@@ -531,7 +544,8 @@ export const EditInvoicePage = () => {
             exchangeRate={exchangeRate}
             isCzkInvoice={isCzkInvoice}
           />
-          <Center className="mb-8 flex gap-4">
+          <Center className="mb-8 flex-col gap-4 md:flex-row">
+            {isPhone && saveButton}
             <Button
               type="button"
               variant="outline"
@@ -559,15 +573,9 @@ export const EditInvoicePage = () => {
                 navigate(`/invoices/${invoice.id}`)
               }}
             >
-              Zobrazit fakturu (bez uložení změn!)
+              Zobrazit bez uložení
             </Button>
-            <ButtonWithLoader
-              isLoading={updateInvoice.isPending}
-              disabled={!form.formState.isDirty || updateInvoice.isPending}
-              type="submit"
-            >
-              Uložit změny na faktuře
-            </ButtonWithLoader>
+            {!isPhone && saveButton}
           </Center>
         </form>
       </Form>
@@ -589,7 +597,7 @@ const InvoiceItemForm = ({
 }) => {
   const { control } = useFormContext()
   return (
-    <div className="flex flex-col md:flex-row justify-between gap-4 border-b pb-4 mb-4 md:border-none md:pb-0 md:mb-0 items-end md:items-start">
+    <div className="flex flex-col md:flex-row justify-between gap-4 border-b pb-4 mb-4 md:border-none md:pb-0 md:mb-0 md:items-start">
       <div className="sm:flex sm:flex-row gap-4 grow grid grid-cols-2 flex-wrap items-end">
         <div>
           <Label
@@ -603,9 +611,12 @@ const InvoiceItemForm = ({
             name={`items.${index}.quantity`}
             render={({ field }) => (
               <Input
+                id={`items.${index}.quantity`}
                 className="w-full sm:w-24"
                 type="number"
+                inputMode="decimal"
                 min={0}
+                step="any"
                 placeholder="Množství"
                 {...field}
                 value={field.value || ''}
@@ -626,6 +637,7 @@ const InvoiceItemForm = ({
             name={`items.${index}.unit`}
             render={({ field }) => (
               <Input
+                id={`items.${index}.unit`}
                 placeholder="Jednotka"
                 type="text"
                 className="w-full sm:w-32"
@@ -635,19 +647,28 @@ const InvoiceItemForm = ({
             )}
           />
         </div>
-        <FormField
-          control={control}
-          name={`items.${index}.description`}
-          render={({ field }) => (
-            <Textarea
-              className="w-full sm:w-96 md:grow col-span-2 min-h-20"
-              placeholder="Popis položky"
-              rows={2}
-              {...field}
-              value={field.value || ''}
-            />
-          )}
-        />
+        <div className="col-span-2 flex flex-col grow sm:basis-96">
+          <Label
+            className="text-xs text-fg-muted mb-1 block md:block"
+            htmlFor={`items.${index}.description`}
+          >
+            Popis položky
+          </Label>
+          <FormField
+            control={control}
+            name={`items.${index}.description`}
+            render={({ field }) => (
+              <Textarea
+                id={`items.${index}.description`}
+                className="w-full min-h-20"
+                placeholder="Popis položky"
+                rows={2}
+                {...field}
+                value={field.value || ''}
+              />
+            )}
+          />
+        </div>
       </div>
       <div className="flex gap-4 items-end">
         <div className="grow sm:grow-0">
@@ -662,10 +683,12 @@ const InvoiceItemForm = ({
             name={`items.${index}.unit_price`}
             render={({ field }) => (
               <Input
+                id={`items.${index}.unit_price`}
                 className="w-full sm:w-32"
                 placeholder="Cena/jedn."
                 type="number"
-                step="0.01"
+                inputMode="decimal"
+                step="any"
                 {...field}
                 value={field.value || ''}
               />
@@ -697,12 +720,11 @@ const InvoiceItemForm = ({
             />
           </div>
         )}
-        <div>
+        <div className="shrink-0">
           <Button
             type="button"
             variant="outline"
             size="icon"
-            className="shrink-0"
             onClick={onDelete}
             aria-label="Odstranit položku"
             title="Odstranit položku"

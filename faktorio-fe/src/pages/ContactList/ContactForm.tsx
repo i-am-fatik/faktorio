@@ -127,6 +127,7 @@ export const ContactForm = <T extends ContactFormValues = ContactFormValues>({
                   <FormControl>
                     <Input
                       placeholder="IČO"
+                      inputMode="numeric"
                       autoComplete="off"
                       {...field}
                     />
@@ -305,6 +306,7 @@ export const ContactForm = <T extends ContactFormValues = ContactFormValues>({
               <FormLabel>{fieldLabels.phone_number}</FormLabel>
               <FormControl>
                 <Input
+                  type="tel"
                   autoComplete="off"
                   {...field}
                   value={
@@ -339,7 +341,7 @@ export const ContactForm = <T extends ContactFormValues = ContactFormValues>({
           />
         )}
 
-        <div className="col-span-2 flex flex-col gap-4 md:flex-row md:gap-2">
+        <div className="md:col-span-2 flex flex-col gap-4 md:flex-row md:gap-2">
           <FormField
             control={form.control}
             name={asPath('country')}
@@ -390,7 +392,7 @@ export const ContactForm = <T extends ContactFormValues = ContactFormValues>({
                 <FormItem>
                   <FormLabel>{fieldLabels.web_url}</FormLabel>
                   <FormControl>
-                    <Input autoComplete="off" {...field} />
+                    <Input autoComplete="off" inputMode="url" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -446,11 +448,11 @@ export const ContactForm = <T extends ContactFormValues = ContactFormValues>({
         )}
 
         {/* Custom footer (for MyInvoicingDetails) */}
-        {customFooter && <div className="col-span-2">{customFooter}</div>}
+        {customFooter && <div className="md:col-span-2">{customFooter}</div>}
 
         {/* Dialog footer (for ContactList) */}
         {showDialogFooter && isEdit && (
-          <DialogFooter className="col-span-2 flex justify-between">
+          <DialogFooter className="md:col-span-2 flex justify-between">
             <div className="w-full flex justify-between">
               <div className="flex flex-col items-start gap-2">
                 {handleShowDeleteDialog && (
@@ -470,7 +472,7 @@ export const ContactForm = <T extends ContactFormValues = ContactFormValues>({
         )}
 
         {showDialogFooter && !isEdit && (
-          <DialogFooter className="col-span-2">
+          <DialogFooter className="md:col-span-2">
             <Button type="submit">Přidat kontakt</Button>
           </DialogFooter>
         )}

@@ -14,8 +14,8 @@ import {
   fetchCompanyFromRegistry,
   isValidRegistrationNo,
   registryLabels,
-  RegistryCompanyData,
-  withoutSpaces
+  normalizeRegistrationNo,
+  RegistryCompanyData
 } from '@/lib/companyRegistries'
 import {
   useForm,
@@ -49,7 +49,13 @@ const bankAccountFormSchema = bankAccountInputSchema.extend({
 })
 
 const invoicingDetailsFormSchema = z.object({
-  registration_no: z.string().optional(),
+  registration_no: z
+    .string()
+    .refine(
+      (value) => [0, 8].includes(normalizeRegistrationNo(value).length),
+      'IČO musí mít 8 znaků'
+    )
+    .optional(),
   name: z.string().min(1, 'Jméno je povinné'),
   vat_no: z.string().optional(),
   street: z.string().min(1, 'Ulice je povinná'),
@@ -211,7 +217,7 @@ const toPayload = (
   values: InvoicingDetailsFormSchema
 ): RouterInputs['upsertInvoicingDetails'] => ({
   ...values,
-  registration_no: withoutSpaces(values.registration_no),
+  registration_no: normalizeRegistrationNo(values.registration_no),
   bank_accounts: prepareAccountsForSubmit(values.bank_accounts)
 })
 
@@ -631,7 +637,7 @@ export const UserInvoicingDetails = () => {
     try {
       const registryData = await fetchCompanyFromRegistry(
         registrySource,
-        withoutSpaces(registrationNo)
+        registrationNo ?? ''
       )
       handleCompanyDataFetched(registryData)
       filledFromRegistry.current = Object.keys(
@@ -864,12 +870,13 @@ export const UserInvoicingDetails = () => {
                     Nahrajte logo, které se bude zobrazovat v hlavičce PDF
                     faktury.
                   </p>
+                  <Label htmlFor="invoice-logo">Nahrát logo na fakturu</Label>
                   <div className="flex flex-wrap items-center gap-4">
                     <Input
+                      id="invoice-logo"
                       type="file"
                       accept="image/*"
                       onChange={handleLogoUpload}
-                      aria-label="Nahrát logo na fakturu"
                       disabled={uploadInvoiceLogo.isPending}
                     />
                     {logoPreviewUrl && (

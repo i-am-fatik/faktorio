@@ -1,14 +1,18 @@
 import { useTheme } from "next-themes"
 import { Toaster as Sonner } from "sonner"
 
+import { useIsPhone } from "@/hooks/useIsPhone"
+
 type ToasterProps = React.ComponentProps<typeof Sonner>
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
+  const isPhone = useIsPhone()
 
   return (
     <Sonner
       theme={theme as ToasterProps["theme"]}
+      position={isPhone ? "top-center" : "bottom-right"}
       className="toaster group"
       toastOptions={{
         classNames: {

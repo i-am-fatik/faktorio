@@ -9,6 +9,7 @@ import { ButtonLink } from '@/components/ui/link'
 import {
   fetchCompanyFromRegistry,
   isValidRegistrationNo,
+  normalizeRegistrationNo,
   type RegistryCompanyData
 } from '@/lib/companyRegistries'
 import { trpcClient } from '@/lib/trpcClient'
@@ -25,7 +26,7 @@ export const BillingDetails = () => {
   const [isLoading, setIsLoading] = useState(false)
   const [problem, setProblem] = useState<string>()
 
-  const registrationDigits = registrationNo.replace(/\s/g, '')
+  const registrationDigits = normalizeRegistrationNo(registrationNo)
 
   const load = async (event: FormEvent) => {
     event.preventDefault()
@@ -38,7 +39,7 @@ export const BillingDetails = () => {
     try {
       const found = await fetchCompanyFromRegistry('ares', registrationDigits)
       setCompany(found as Required<RegistryCompanyData>)
-      setIsVatPayer(Boolean(found.vat_no))
+      setIsVatPayer(Boolean(found.vat_payer))
     } catch (error) {
       console.error(error)
       setProblem('Údaje se z ARES nenačetly. Zkontrolujte IČO.')

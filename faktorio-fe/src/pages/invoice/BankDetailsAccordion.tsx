@@ -75,7 +75,10 @@ export const BankDetailsAccordion = ({
                     onBankAccountChange?.(value)
                   }}
                 >
-                  <SelectTrigger className="w-full" aria-label="Bankovní účet">
+                  <SelectTrigger
+                    className="w-full"
+                    aria-label="Vyberte bankovní účet"
+                  >
                     <SelectValue placeholder="Vyberte bankovní účet" />
                   </SelectTrigger>
                   <SelectContent>

@@ -121,6 +121,16 @@ const LocalizedNumberInput = ({
 type InvoiceTemplate = RouterOutputs['invoices']['listTemplates'][number]
 type Contact = RouterOutputs['contacts']['all'][number]
 
+const whyTotalIsZero = (
+  items: { quantity?: number | null; unit_price?: number | null }[]
+) => {
+  if (!items.length) return 'Přidejte položku.'
+  const priced = items.filter((item) => item.unit_price)
+  if (!priced.length) return 'Doplňte cenu položky.'
+  if (priced.some((item) => !item.quantity)) return 'Doplňte množství položky.'
+  return 'Celková cena nesmí být nulová.'
+}
+
 export const NewInvoicePage = () => {
   const [searchParams] = useSearchParams()
   const duplicateFromInvoiceId = searchParams.get('duplicateFrom')
@@ -453,7 +463,7 @@ export const NewInvoicePage = () => {
   )
   const missing = [
     !contact && 'Vyberte odběratele.',
-    total === 0 && 'Doplňte cenu položky.'
+    total === 0 && whyTotalIsZero(invoiceItems)
   ]
     .filter(Boolean)
     .join(' ')
@@ -600,7 +610,7 @@ export const NewInvoicePage = () => {
             navigate(`/invoices/${newInvoiceId}`)
           })}
         >
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <FormField
               control={form.control}
               name="number"
@@ -617,7 +627,7 @@ export const NewInvoicePage = () => {
               control={form.control}
               name="client_contact_id"
               render={({ field }) => (
-                <FormItem className="flex flex-col grow col-span-2">
+                <FormItem className="flex flex-col grow md:col-span-2">
                   <FormLabel>Odběratel</FormLabel>
                   <div className="flex flex-row justify-between">
                     <div className="grow flex flex-col grow">
@@ -701,7 +711,7 @@ export const NewInvoicePage = () => {
                 <FormItem>
                   <FormLabel>Splatnost (v dnech)</FormLabel>
                   <FormControl>
-                    <Input type="number" {...field} />
+                    <Input type="number" inputMode="numeric" {...field} />
                   </FormControl>
                 </FormItem>
               )}
@@ -827,16 +837,16 @@ export const NewInvoicePage = () => {
               isLoading={createInvoice.isPending}
               disabled={Boolean(missing)}
               type="submit"
-              tabIndex={-1}
             >
               Vytvořit fakturu a přejít na náhled a odeslání
             </ButtonWithLoader>
           </Center>
-          {missing && (
-            <p className="mt-2 text-center text-sm text-muted-foreground">
-              {missing}
-            </p>
-          )}
+          <p
+            aria-live="polite"
+            className="mt-2 text-center text-sm text-muted-foreground"
+          >
+            {missing}
+          </p>
         </form>
       </Form>
     </div>
@@ -885,7 +895,7 @@ const InvoiceItemForm = ({
   }
 
   return (
-    <div className="flex flex-col md:flex-row justify-between gap-4 border-b pb-4 mb-4 md:border-none md:pb-0 md:mb-0 items-end md:items-start">
+    <div className="flex flex-col md:flex-row justify-between gap-4 border-b pb-4 mb-4 md:border-none md:pb-0 md:mb-0 md:items-start">
       <div className="sm:flex sm:flex-row gap-4 grow grid grid-cols-2 flex-wrap items-end">
         <div>
           <Label
@@ -931,7 +941,7 @@ const InvoiceItemForm = ({
             )}
           />
         </div>
-        <div className="flex flex-col flex-1">
+        <div className="col-span-2 flex flex-col flex-1">
           <Label
             className="text-xs text-fg-muted mb-1 block md:block"
             htmlFor={`items.${index}.description`}
@@ -1022,12 +1032,11 @@ const InvoiceItemForm = ({
             />
           </div>
         )}
-        <div>
+        <div className="flex-shrink-0">
           <Button
             type="button"
             variant="outline"
             size="icon"
-            className="flex-shrink-0"
             onClick={onDelete}
             aria-label="Odstranit položku"
             title="Odstranit položku"

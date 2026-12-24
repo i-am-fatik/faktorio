@@ -14,14 +14,16 @@ export const registryLabels: Record<CompanyRegistry, string> = {
   rpo: 'RPO (SR)'
 }
 
-export const withoutSpaces = (value?: string | null) =>
-  value?.replace(/\s/g, '') ?? ''
+export const normalizeRegistrationNo = (value?: string | null) => {
+  const compact = value?.replace(/\s/g, '') ?? ''
+  return /^\d*$/.test(compact) ? compact : (value?.trim() ?? '')
+}
 
 export const isValidRegistrationNo = (
   registry: CompanyRegistry,
   registrationNo?: string | null
 ) => {
-  const normalized = withoutSpaces(registrationNo)
+  const normalized = normalizeRegistrationNo(registrationNo)
   if (!normalized) return false
 
   return registry === 'ares'
@@ -38,15 +40,13 @@ export type RegistryCompanyData = Partial<{
   vat_no: string
   vat_payer: boolean
   country: string
-  main_email: string
-  phone_number: string
 }>
 
 export const fetchCompanyFromRegistry = async (
   registry: CompanyRegistry,
   registrationNo: string
 ): Promise<RegistryCompanyData> => {
-  const normalizedRegistrationNo = withoutSpaces(registrationNo)
+  const normalizedRegistrationNo = normalizeRegistrationNo(registrationNo)
   if (!normalizedRegistrationNo) throw new Error('Chybí IČO')
 
   if (!isValidRegistrationNo(registry, registrationNo)) {
@@ -76,9 +76,7 @@ export const fetchCompanyFromRegistry = async (
       zip: String(aresData.sidlo.psc),
       vat_no: aresData.dic ?? '',
       vat_payer: Boolean(aresData.dic),
-      country: aresData.sidlo.nazevStatu,
-      main_email: '',
-      phone_number: ''
+      country: aresData.sidlo.nazevStatu
     }
   }
 
@@ -88,8 +86,6 @@ export const fetchCompanyFromRegistry = async (
   return {
     name: getCurrentName(rpoData),
     ...getCurrentAddress(rpoData),
-    vat_no: '',
-    main_email: '',
-    phone_number: ''
+    vat_no: ''
   }
 }

@@ -17,10 +17,11 @@ import { djs } from 'faktorio-shared/src/djs'
 export const DatePicker = forwardRef<
   HTMLDivElement,
   {
+    id?: string
     date?: Date
     setDate: (date?: Date) => void
   }
->(function DatePickerCmp({ date, setDate }, ref) {
+>(function DatePickerCmp({ id, date, setDate }, ref) {
   const djsDate = djs(date)
   const [inputValue, setInputValue] = useState(
     date ? djsDate.format('YYYY-MM-DD') : ''
@@ -37,6 +38,7 @@ export const DatePicker = forwardRef<
   return (
     <div className="flex gap-2">
       <Input
+        id={id}
         type="text"
         value={inputValue}
         onChange={(e) => {

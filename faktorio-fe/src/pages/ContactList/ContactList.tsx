@@ -20,14 +20,14 @@ import { useDb } from '@/lib/local-db/DbContext'
 import { seenInvoicesContext } from '@/lib/local-db/seenInvoices'
 import { trpcClient } from '@/lib/trpcClient'
 import { zodResolver } from '@/lib/zodResolver'
-import { isUndefined, omitBy, pick } from 'lodash-es'
+import { isUndefined, mapValues, omitBy, pick } from 'lodash-es'
 import {
   CompanyRegistry,
   fetchCompanyFromRegistry,
   isValidRegistrationNo,
   registryLabels,
-  RegistryCompanyData,
-  withoutSpaces
+  normalizeRegistrationNo,
+  RegistryCompanyData
 } from '@/lib/companyRegistries'
 
 import { Link, useParams, useLocation } from 'wouter'
@@ -64,7 +64,11 @@ import { parseContactWebsite } from '@/lib/contactWebsite'
 
 // Define base schema for reuse
 const baseContactSchema = z.object({
-  registration_no: z.string().overwrite(withoutSpaces).max(16).optional(),
+  registration_no: z
+    .string()
+    .overwrite(normalizeRegistrationNo)
+    .max(16, 'IČO může mít nejvýše 16 znaků')
+    .optional(),
   vat_no: z.string().optional(),
   name: z.string().trim().min(1, 'Jméno je povinné'),
   street: z.string().optional(),
@@ -179,10 +183,6 @@ export const ContactList = () => {
     if (data.vat_no !== undefined) form.setValue('vat_no', data.vat_no ?? '')
     if (data.country !== undefined)
       form.setValue('country', data.country ?? 'Česká Republika')
-    if (data.main_email !== undefined)
-      form.setValue('main_email', data.main_email ?? '')
-    if (data.phone_number !== undefined)
-      form.setValue('phone_number', data.phone_number ?? '')
   }
 
   const fetchRegistryData = async (form: UseFormReturn<ContactFormSchema>) => {
@@ -193,7 +193,7 @@ export const ContactList = () => {
     try {
       const registryData = await fetchCompanyFromRegistry(
         registrySource,
-        withoutSpaces(registrationNo)
+        registrationNo ?? ''
       )
       handleCompanyDataFetched(registryData, form)
       filledFromRegistry.current = Object.keys(
@@ -254,7 +254,10 @@ export const ContactList = () => {
           filledFromRegistry.current
         )
         editForm.reset(
-          { ...contact, ...keptValues } as z.infer<typeof schema>,
+          {
+            ...mapValues(contact, (value) => value ?? ''),
+            ...keptValues
+          } as z.infer<typeof schema>,
           {
             keepDirtyValues: isAlreadyOpen
           }
