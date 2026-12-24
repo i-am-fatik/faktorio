@@ -14,6 +14,7 @@ import {
 } from '../../src/lib/local-db/openTestRelay'
 import {
   client,
+  contact,
   createInvoice,
   createOldDatabase,
   defaultServerPort,
@@ -25,6 +26,7 @@ import {
   origin,
   savePrice,
   serveFrontend,
+  startImport,
   stayOnDevice
 } from './localDatabasePages'
 
@@ -150,9 +152,6 @@ const addContact = (page: Page, name: string) =>
     await page.waitForURL(`${origin}/contacts`)
   })
 
-const contact = (page: Page, name: string) =>
-  page.getByRole('link', { name, exact: true })
-
 const waitForEmptyServerCheck = async (page: Page) => {
   const isWaiting = () =>
     page.evaluate(() =>
@@ -200,9 +199,7 @@ test('shows the records of a database added with its phrase', async ({
   await waitForEmptyServerCheck(second.page)
   await expect(second.page.getByText(serverHeldNothing)).toBeHidden()
   await second.page.goto(`${origin}/contacts`)
-  await expect(
-    second.page.getByRole('link', { name: client, exact: true })
-  ).toBeVisible()
+  await expect(contact(second.page, client)).toBeVisible()
   await expect(second.page.getByText(phraseReminder)).toBeHidden()
   await expect(first.page.getByTestId('recovery-phrase')).toHaveText(phrase)
   await second.page.goto(`${origin}/invoices`)
@@ -313,11 +310,7 @@ test('leaves an imported database without sync until the user turns it on', asyn
   const defaultServer = await openTestRelay(defaultServerPort)
   const { page } = await openDevice(browser)
   await page.goto(`${origin}/local-dbs`)
-  await page.getByLabel('Importovat databázi (.sqlite)').setInputFiles({
-    name: 'import.sqlite',
-    mimeType: 'application/octet-stream',
-    buffer: Buffer.from(await createOldDatabase())
-  })
+  await startImport(page, 'import.sqlite', await createOldDatabase())
   await expect(page.getByText('byla úspěšně importována')).toBeVisible()
   await button(page, 'Načíst').click()
   const notSynced = page.getByText(
@@ -578,9 +571,7 @@ const openSharingDevices = async (browser: Browser) => {
   await leaveOldDatabase(first, await createOldDatabase())
   await openSharedDatabase(second, await shareDatabase(first, gate.url))
   await second.goto(`${origin}/contacts`)
-  await expect(
-    second.getByRole('link', { name: client, exact: true })
-  ).toBeVisible()
+  await expect(contact(second, client)).toBeVisible()
   const downloads: string[] = []
   first.on('download', (file) => downloads.push(file.suggestedFilename()))
   return { first, second, gate, downloads }
@@ -1020,9 +1011,7 @@ test('uses a server behind a secret path and tells the path to nobody else', asy
     'Stav: synchronizováno'
   )
   await second.page.goto(`${origin}/contacts`)
-  await expect(
-    second.page.getByRole('link', { name: client, exact: true })
-  ).toBeVisible()
+  await expect(contact(second.page, client)).toBeVisible()
 
   await addSharedDatabase(third.page, 'treti', phrase, guard.url)
   await expect(serverRow(third.page, guard.url)).toContainText(

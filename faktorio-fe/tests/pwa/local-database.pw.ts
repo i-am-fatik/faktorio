@@ -4,6 +4,7 @@ import initSqlJs from 'sql.js'
 import {
   apiHost,
   client,
+  contact,
   createInvoice,
   createOldDatabase,
   defaultSupplyYear,
@@ -16,6 +17,7 @@ import {
   origin,
   savePrice,
   serveFrontend,
+  startImport,
   stayOnDevice,
   submitInvoice,
   submitPrice
@@ -74,7 +76,7 @@ const deleteInvoice = async (page: Page, number: string) => {
 
 const openContact = async (page: Page, name: string) => {
   await page.goto(`${origin}/contacts`)
-  await page.getByRole('link', { name, exact: true }).click()
+  await contact(page, name).click()
 }
 
 const goInsideApp = (page: Page, path: string) =>
@@ -91,9 +93,7 @@ const renameContact = async (page: Page, name: string, newName: string) => {
 const saveContactName = async (page: Page, newName: string) => {
   await page.getByLabel('Jméno').fill(newName)
   await page.getByRole('button', { name: 'Uložit' }).click()
-  await expect(
-    page.getByRole('link', { name: newName, exact: true })
-  ).toBeVisible()
+  await expect(contact(page, newName)).toBeVisible()
 }
 
 const deleteContact = async (page: Page, name: string) => {
@@ -131,17 +131,13 @@ const waitForImportedRecords = (page: Page) => {
   return expect.poll(countOpenDatabases, { intervals: [20] }).toBe(2)
 }
 
-const startImport = (page: Page, name: string, content: number[]) =>
-  page.getByLabel('Importovat databázi (.sqlite)').setInputFiles({
-    name,
-    mimeType: 'application/octet-stream',
-    buffer: Buffer.from(content)
-  })
-
 const startCreatingDatabase = async (page: Page, name: string) => {
   await page.getByPlaceholder('Zadejte název databáze').fill(name)
   await page.getByRole('button', { name: 'Vytvořit .sqlite' }).click()
 }
+
+const createOldDatabaseWithInvoices = (count: number) =>
+  createOldDatabase(Array.from({ length: count }, (_, index) => `A-${index}`))
 
 let server: Awaited<ReturnType<typeof serveFrontend>>
 let sentElsewhere: string[]
@@ -317,16 +313,11 @@ test('works without a connection', async ({ context, page }) => {
 
 test('imports a file once and forgets a deleted database', async ({ page }) => {
   await page.goto(`${origin}/local-dbs`)
-  const file = {
-    name: 'import.sqlite',
-    mimeType: 'application/octet-stream',
-    buffer: Buffer.from(await createOldDatabase())
-  }
-  const fileInput = page.getByLabel('Importovat databázi (.sqlite)')
-  await fileInput.setInputFiles(file)
+  const content = await createOldDatabase()
+  await startImport(page, 'import.sqlite', content)
   await expect(page.getByText('byla úspěšně importována')).toBeVisible()
-  await fileInput.setInputFiles([])
-  await fileInput.setInputFiles(file)
+  await page.getByLabel('Importovat databázi (.sqlite)').setInputFiles([])
+  await startImport(page, 'import.sqlite', content)
   await expect(page.getByText("'import.sqlite' již existuje")).toBeVisible()
 
   await page.getByRole('button', { name: 'Načíst' }).click()
@@ -513,9 +504,7 @@ for (const [part, reason] of [
 
     await context.unroute(partOfProgram)
     await page.goto(`${origin}/contacts`)
-    await expect(
-      page.getByRole('link', { name: client, exact: true })
-    ).toBeVisible()
+    await expect(contact(page, client)).toBeVisible()
   })
 }
 
@@ -531,9 +520,7 @@ for (const failing of [1, 2]) {
       ++loads === failing ? route.abort() : route.continue()
     )
     await page.goto(`${origin}/contacts`)
-    await expect(
-      page.getByRole('link', { name: client, exact: true })
-    ).toBeVisible({ timeout: 20_000 })
+    await expect(contact(page, client)).toBeVisible({ timeout: 20_000 })
     expect(loads).toBeGreaterThan(failing)
   })
 }
@@ -553,9 +540,7 @@ test('opens the database in two tabs that start one after the other while SQLite
   await page.waitForTimeout(2000)
   await other.goto(`${origin}/contacts`)
   for (const tab of [page, other]) {
-    await expect(
-      tab.getByRole('link', { name: client, exact: true })
-    ).toBeVisible({ timeout: 30_000 })
+    await expect(contact(tab, client)).toBeVisible({ timeout: 30_000 })
   }
 })
 
@@ -573,8 +558,11 @@ test('says at once that another database did not open next to an open one', asyn
     .getByRole('listitem')
     .filter({ hasText: 'druha' })
     .getByRole('button', { name: 'Načíst' })
-  const numbers = Array.from({ length: 1500 }, (_, index) => `A-${index}`)
-  await startImport(page, 'import.sqlite', await createOldDatabase(numbers))
+  await startImport(
+    page,
+    'import.sqlite',
+    await createOldDatabaseWithInvoices(1500)
+  )
   await expect(load).toBeDisabled()
   await expect(page.getByText('byla úspěšně importována')).toBeVisible({
     timeout: 30_000
@@ -588,9 +576,7 @@ test('says at once that another database did not open next to an open one', asyn
     page.getByText('Chyba při načítání databáze: Úložiště v prohlížeči selhalo')
   ).toBeVisible()
   await goInsideApp(page, '/contacts')
-  await expect(
-    page.getByRole('link', { name: client, exact: true })
-  ).toBeVisible()
+  await expect(contact(page, client)).toBeVisible()
 })
 
 const listDirectories = (page: Page) =>
@@ -598,7 +584,9 @@ const listDirectories = (page: Page) =>
     const root: any = await navigator.storage.getDirectory()
     const names: string[] = []
     for await (const [name, { kind }] of root.entries()) {
-      if (kind === 'directory') names.push(name)
+      if (kind === 'directory') {
+        names.push(name)
+      }
     }
     return names
   })
@@ -609,8 +597,11 @@ const holdDirectory = (page: Page, directory: string) =>
       const handles: unknown[] = []
       const holdAll = async (parent: any) => {
         for await (const entry of parent.values()) {
-          if (entry.kind === 'directory') await holdAll(entry)
-          else handles.push(await entry.createSyncAccessHandle())
+          if (entry.kind === 'directory') {
+            await holdAll(entry)
+          } else {
+            handles.push(await entry.createSyncAccessHandle())
+          }
         }
       }
       const root = await navigator.storage.getDirectory()
@@ -657,12 +648,10 @@ test('says every time that a database is held elsewhere and opens it once it is 
   await refuses()
   await refuses()
   await goInsideApp(page, '/contacts')
-  await page.getByRole('link', { name: client, exact: true }).click()
+  await contact(page, client).click()
   await saveContactName(page, 'Odběratel Beta')
   await page.reload()
-  await expect(
-    page.getByRole('link', { name: 'Odběratel Beta', exact: true })
-  ).toBeVisible()
+  await expect(contact(page, 'Odběratel Beta')).toBeVisible()
 
   await page.evaluate(() => localStorage.removeItem('faktorio_active_db'))
   await page.goto(`${origin}/local-dbs`)
@@ -709,9 +698,7 @@ test('says that the browser is too old and opens the database once it is updated
   }
   await old.close()
   await page.goto(`${origin}/contacts`)
-  await expect(
-    page.getByRole('link', { name: client, exact: true })
-  ).toBeVisible()
+  await expect(contact(page, client)).toBeVisible()
 })
 
 const openOlderAndNewerVersion = async (
@@ -758,8 +745,7 @@ test('imports a file once when another version was open at the first try', async
   ).toBeVisible({ timeout: 15_000 })
   await expect(newer.getByText('Nebyly nalezeny žádné')).toBeHidden()
 
-  const numbers = Array.from({ length: 1500 }, (_, index) => `A-${index}`)
-  const content = await createOldDatabase(numbers)
+  const content = await createOldDatabaseWithInvoices(1500)
   await startImport(newer, 'import.sqlite', content)
   await expect(
     newer.getByText(`Chyba při importu databáze: ${otherVersion}`)
@@ -847,8 +833,7 @@ test('asks for the phrase of an old database and keeps it next to a new one', as
 }) => {
   await leaveOldDatabase(page, await createOldDatabase())
   await page.goto(`${origin}/contacts`)
-  const contact = page.getByRole('link', { name: client, exact: true })
-  await expect(contact).toBeVisible()
+  await expect(contact(page, client)).toBeVisible()
   await expect(page.getByText('Uložte si obnovovací frázi')).toBeVisible()
   await page.goto(`${origin}/local-dbs`)
   const phrase = page.getByTestId('recovery-phrase')
@@ -864,7 +849,7 @@ test('asks for the phrase of an old database and keeps it next to a new one', as
     .click()
   await expect(phrase).toHaveText(words)
   await page.goto(`${origin}/contacts`)
-  await expect(contact).toBeVisible()
+  await expect(contact(page, client)).toBeVisible()
 })
 
 test('says that a database did not open and sends nothing', async ({
@@ -903,8 +888,11 @@ test('keeps an import while a slower tab imports another file', async ({
     await tab.goto(`${origin}/local-dbs`)
     await expect(tab.getByText('Nebyly nalezeny žádné')).toBeVisible()
   }
-  const numbers = Array.from({ length: 300 }, (_, index) => `A-${index}`)
-  await startImport(page, 'import.sqlite', await createOldDatabase(numbers))
+  await startImport(
+    page,
+    'import.sqlite',
+    await createOldDatabaseWithInvoices(300)
+  )
   await waitForImportedRecords(page)
   await startImport(other, 'druha.sqlite', await createOldDatabase())
   for (const tab of [page, other]) {
@@ -919,8 +907,7 @@ test('keeps an import while a slower tab imports another file', async ({
 })
 
 test('imports a file again after an interrupted import', async ({ page }) => {
-  const numbers = Array.from({ length: 1500 }, (_, index) => `A-${index}`)
-  const content = await createOldDatabase(numbers)
+  const content = await createOldDatabaseWithInvoices(1500)
   await page.goto(`${origin}/local-dbs`)
   await expect(page.getByText('Nebyly nalezeny žádné')).toBeVisible()
   await startImport(page, 'import.sqlite', content)
@@ -1172,8 +1159,7 @@ test('leaves a local database deleted while it opens', async ({
   context,
   page
 }) => {
-  const numbers = Array.from({ length: 1500 }, (_, index) => `A-${index}`)
-  await leaveOldDatabase(page, await createOldDatabase(numbers))
+  await leaveOldDatabase(page, await createOldDatabaseWithInvoices(1500))
   await page.goto(`${origin}/invoices`)
   await expect(page.getByLabel('Rok')).toBeVisible({ timeout: 30_000 })
   const other = await context.newPage()
@@ -1189,6 +1175,9 @@ test('leaves a local database deleted while it opens', async ({
   await expect(other.getByText('Nebyly nalezeny žádné')).toBeVisible()
 })
 
+const accountNumber = (tab: Page) => tab.getByPlaceholder('123456789/0100')
+const street = (tab: Page) => tab.getByLabel('Ulice', { exact: true })
+
 test('saves own details again and keeps what is typed in another tab', async ({
   context,
   page
@@ -1198,22 +1187,20 @@ test('saves own details again and keeps what is typed in another tab', async ({
   for (const tab of [page, other]) {
     await tab.goto(`${origin}/my-details`)
   }
-  const street = (tab: Page) => tab.getByLabel('Ulice', { exact: true })
-  const account = (tab: Page) => tab.getByPlaceholder('123456789/0100')
   await street(other).fill('Nová 2')
   await saveDetails(other)
   await expect(street(page)).toHaveValue('Nová 2')
 
   await page.getByLabel('Město').fill('Kladno')
   await street(other).fill('Nová 3')
-  await account(other).fill('19-2000145399/0800')
+  await accountNumber(other).fill('19-2000145399/0800')
   await saveDetails(other)
   await expect(street(page)).toHaveValue('Nová 3')
   await expect(page.getByLabel('Město')).toHaveValue('Kladno')
   await saveDetails(page)
 
   await expect(page.getByLabel('Město')).toHaveValue('Kladno')
-  await expect(account(page)).toHaveValue('19-2000145399/0800')
+  await expect(accountNumber(page)).toHaveValue('19-2000145399/0800')
 })
 
 test('keeps the bank accounts added in two tabs', async ({ context, page }) => {
@@ -1222,32 +1209,31 @@ test('keeps the bank accounts added in two tabs', async ({ context, page }) => {
   for (const tab of [page, other]) {
     await tab.goto(`${origin}/my-details`)
   }
-  const number = (tab: Page) => tab.getByPlaceholder('123456789/0100')
   const iban = (tab: Page) => tab.getByPlaceholder('CZ...')
-  await number(page).fill('19-2000145399/0800')
+  await accountNumber(page).fill('19-2000145399/0800')
   await other.getByLabel('Město').fill('Kladno')
   await saveDetails(other)
   await expect(page.getByLabel('Město')).toHaveValue('Kladno')
-  await expect(number(page)).toHaveCount(1)
+  await expect(accountNumber(page)).toHaveCount(1)
 
-  await number(other).fill('27-1000000005/0300')
+  await accountNumber(other).fill('27-1000000005/0300')
   await saveDetails(other)
-  await expect(number(page)).toHaveCount(2)
+  await expect(accountNumber(page)).toHaveCount(2)
   await saveDetails(page)
   for (const tab of [page, other]) {
-    await expect(number(tab)).toHaveCount(2)
-    await expect(number(tab).first()).toHaveValue('27-1000000005/0300')
-    await expect(number(tab).last()).toHaveValue('19-2000145399/0800')
+    await expect(accountNumber(tab)).toHaveCount(2)
+    await expect(accountNumber(tab).first()).toHaveValue('27-1000000005/0300')
+    await expect(accountNumber(tab).last()).toHaveValue('19-2000145399/0800')
   }
 
-  await number(page).first().fill('35-3000000000/0100')
+  await accountNumber(page).first().fill('35-3000000000/0100')
   await iban(other).first().fill('CZ6508000000192000145399')
   await other.getByRole('button', { name: 'Odstranit' }).last().click()
   await saveDetails(other)
   await expect(iban(page)).toHaveCount(1)
   await saveDetails(page)
   for (const tab of [page, other]) {
-    await expect(number(tab)).toHaveValue('35-3000000000/0100')
+    await expect(accountNumber(tab)).toHaveValue('35-3000000000/0100')
     await expect(iban(tab)).toHaveValue('CZ6508000000192000145399')
   }
 })
@@ -1295,8 +1281,7 @@ test('keeps a bank account that arrives between the read and the save of the det
   for (const tab of [page, other]) {
     await tab.goto(`${origin}/my-details`)
   }
-  const number = (tab: Page) => tab.getByPlaceholder('123456789/0100')
-  await number(other).fill('19-2000145399/0800')
+  await accountNumber(other).fill('19-2000145399/0800')
   await page.getByLabel('Město').fill('Kladno')
   await page.evaluate('holdVersions()')
   await page.getByRole('button', { name: 'Uložit' }).click()
@@ -1307,10 +1292,10 @@ test('keeps a bank account that arrives between the read and the save of the det
 
   for (const tab of [page, other]) {
     await expect(tab.getByLabel('Město')).toHaveValue('Kladno')
-    await expect(number(tab)).toHaveValue('19-2000145399/0800')
+    await expect(accountNumber(tab)).toHaveValue('19-2000145399/0800')
   }
   await page.reload()
-  await expect(number(page)).toHaveValue('19-2000145399/0800')
+  await expect(accountNumber(page)).toHaveValue('19-2000145399/0800')
 })
 
 test('keeps a bank account that arrives while the details are being saved', async ({
@@ -1339,17 +1324,15 @@ test('keeps a bank account that arrives while the details are being saved', asyn
   for (const tab of [page, other]) {
     await tab.goto(`${origin}/my-details`)
   }
-  const number = (tab: Page) => tab.getByPlaceholder('123456789/0100')
   await page.getByLabel('Město').fill('Kladno')
   await page.evaluate('holdNext()')
-  await number(other).fill('19-2000145399/0800')
+  await accountNumber(other).fill('19-2000145399/0800')
   await saveDetails(other)
   await isHeld()
   await page.evaluate('holdNext()')
   await isHeld()
   const save = page.getByRole('button', { name: 'Uložit' })
   await save.click()
-  const street = (tab: Page) => tab.getByLabel('Ulice', { exact: true })
   await page.waitForTimeout(500)
   await street(page).fill('Nová 2')
   await page.evaluate('answerStore()')
@@ -1360,6 +1343,6 @@ test('keeps a bank account that arrives while the details are being saved', asyn
   await expect(other.getByLabel('Město')).toHaveValue('Kladno')
   await expect(street(other)).not.toHaveValue('Nová 2')
   for (const tab of [page, other]) {
-    await expect(number(tab)).toHaveValue('19-2000145399/0800')
+    await expect(accountNumber(tab)).toHaveValue('19-2000145399/0800')
   }
 })

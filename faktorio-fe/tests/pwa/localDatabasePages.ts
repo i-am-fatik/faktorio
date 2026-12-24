@@ -129,6 +129,9 @@ export const stayOnDevice = async (context: BrowserContext) => {
   return sentElsewhere
 }
 
+export const contact = (page: Page, name: string) =>
+  page.getByRole('link', { name, exact: true })
+
 export const createInvoice = async (page: Page, number: string) => {
   await page.goto(`${origin}/new-invoice`)
   await submitInvoice(page, number)
@@ -159,6 +162,13 @@ export const submitInvoice = async (page: Page, number: string) => {
   await page.getByPlaceholder('Cena/jedn.').fill('1000')
   await page.getByRole('button', { name: 'Vytvořit fakturu' }).click()
 }
+
+export const startImport = (page: Page, name: string, content: number[]) =>
+  page.getByLabel('Importovat databázi (.sqlite)').setInputFiles({
+    name,
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from(content)
+  })
 
 export const exportDatabase = async (page: Page) => {
   await page.goto(`${origin}/local-dbs`)
