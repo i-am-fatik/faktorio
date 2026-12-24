@@ -1,6 +1,7 @@
 import {
   type Browser,
   expect as playwrightExpect,
+  type Locator,
   type Page,
   test
 } from '@playwright/test'
@@ -356,4 +357,123 @@ test('opens an imported file and asks to save its phrase', async ({
   await button(page, 'Frázi mám uloženou').click()
   await expect(page).toHaveURL(`${origin}/invoices`)
   await expect(page.getByRole('link', { name: '2026-001' })).toBeVisible()
+})
+
+const measureScreen = (page: Page) =>
+  page.evaluate(() => {
+    const visible = (selector: string) =>
+      [...document.querySelectorAll<HTMLElement>(`main ${selector}`)].filter(
+        (element) => element.offsetWidth > 0
+      )
+    return {
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+      cutButtons: visible(':is(button, a)').filter(
+        ({ scrollWidth, clientWidth }) => scrollWidth > clientWidth
+      ).length,
+      mainActions: visible('.bg-primary').length,
+      fieldsWithoutLabel: visible(
+        ':is(input:not([aria-hidden]), textarea, [role=radio], [role=checkbox])'
+      ).filter((field) => !(field as HTMLInputElement).labels?.length).length
+    }
+  })
+
+for (const width of [375, 1280]) {
+  test(`fits every screen of the setup in ${width} px`, async ({ browser }) => {
+    const page = await openDevice(browser)
+    await page.setViewportSize({ width, height: 800 })
+    await answerFromRegistry(page, { ...registeredCompany, dic: 'CZ12345678' })
+    const expectFit = async (heading: string) => {
+      await expect(page.getByRole('heading', { name: heading })).toBeVisible()
+      expect(await measureScreen(page), heading).toEqual({
+        overflow: 0,
+        cutButtons: 0,
+        mainActions: 1,
+        fieldsWithoutLabel: 0
+      })
+    }
+    await page.goto(origin)
+    await expectFit('Jak chcete začít?')
+    await page.goto(`${origin}/start/import`)
+    await expectFit('Otevřít soubor')
+    await page.goto(`${origin}/start/restore`)
+    await page.getByLabel('Vlastní server').click()
+    await expectFit('Obnovit data z fráze')
+    await page.goto(`${origin}/start/new`)
+    await page.getByLabel('Vlastní server').click()
+    await page.getByLabel('Heslo k frázi (nepovinné)').fill('heslo')
+    await expectFit('Nová databáze')
+    await startWithDatabase(page)
+    await expectFit('Databáze je připravená')
+    const phrase = await page.getByTestId('recovery-phrase').innerText()
+    await button(page, 'Později').click()
+    await expectFit('Vaše fakturační údaje')
+    await page.getByLabel('IČO').fill('12345678')
+    await button(page, 'Načíst z ARES').click()
+    await expect(page.getByText('Registr s.r.o.')).toBeVisible()
+    await expectFit('Vaše fakturační údaje')
+
+    const other = await openTestRelay(await findFreePort())
+    await restore(page, phrase, password, other.url)
+    await expect(page.getByText("'firma.sqlite' již existuje")).toBeVisible()
+    await page.getByLabel('Název v tomto zařízení').fill('druha')
+    await button(page, 'Obnovit data').click()
+    await expectFit('Server nic neměl')
+    await other.stop()
+  })
+}
+
+const reach = async (page: Page, target: Locator) => {
+  const isFocused = () =>
+    target.evaluate((element) => element === document.activeElement)
+  await expect(target).toBeEnabled()
+  for (let presses = 0; presses < 40 && !(await isFocused()); presses++) {
+    await page.keyboard.press('Tab')
+  }
+  await expect(target).toBeFocused()
+}
+
+test('finishes the setup with a keyboard only', async ({ browser }) => {
+  const ownServer = await openTestRelay(await findFreePort())
+  const page = await openDevice(browser)
+  await answerFromRegistry(page, registeredCompany)
+  const press = async (name: string) => {
+    await reach(page, button(page, name))
+    await page.keyboard.press('Enter')
+  }
+  const type = async (field: string, text: string) => {
+    await reach(page, page.getByLabel(field))
+    await page.keyboard.type(text)
+  }
+  const chooseOwnServer = async () => {
+    await reach(page, page.getByLabel('Server Faktoria'))
+    await page.keyboard.press('ArrowDown', { delay: 100 })
+    await type('Adresa vlastního serveru', ownServer.url)
+  }
+  await page.goto(`${origin}/start/new`)
+  await type('Heslo k frázi (nepovinné)', password)
+  await type('Heslo k frázi znovu', password)
+  await chooseOwnServer()
+  await press('Vytvořit databázi')
+  const phrase = await page.getByTestId('recovery-phrase').innerText()
+  await press('Frázi mám uloženou')
+  await type('IČO', '12345678')
+  await page.keyboard.press('Enter')
+  await press('Uložit a vystavit fakturu')
+  await expect(page).toHaveURL(`${origin}/new-invoice`)
+  await expect(page.getByRole('status')).toHaveText('Synchronizováno')
+
+  const second = await openDevice(browser)
+  await second.goto(`${origin}/start/restore`)
+  await reach(second, second.getByLabel('Obnovovací fráze'))
+  await second.keyboard.type(phrase)
+  await reach(second, second.getByLabel('Heslo k frázi, pokud'))
+  await second.keyboard.type(password)
+  await reach(second, second.getByLabel('Server Faktoria'))
+  await second.keyboard.press('ArrowDown', { delay: 100 })
+  await reach(second, second.getByLabel('Adresa vlastního serveru'))
+  await second.keyboard.type(ownServer.url)
+  await reach(second, button(second, 'Obnovit data'))
+  await second.keyboard.press('Enter')
+  await expect(second).toHaveURL(`${origin}/invoices`)
+  await ownServer.stop()
 })

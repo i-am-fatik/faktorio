@@ -27,7 +27,7 @@ export const StartChoices = () => (
     <p className="text-fg-subtle">
       Faktury zůstanou v tomto zařízení. Na server odcházejí jen zašifrované.
     </p>
-    <ul className="space-y-4">
+    <ul className="list-none space-y-4">
       {choices.map(({ href, label, description, variant }) => (
         <li key={href} className="space-y-1">
           <ButtonLink href={href} variant={variant} className="w-full">

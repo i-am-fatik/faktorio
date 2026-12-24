@@ -83,6 +83,7 @@ export const BillingDetails = () => {
           <Button
             type="submit"
             variant={company ? 'outline' : 'default'}
+            className="shrink-0"
             disabled={isLoading}
           >
             {isLoading ? 'Načítám...' : 'Načíst z ARES'}
