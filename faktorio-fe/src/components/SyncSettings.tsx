@@ -63,7 +63,7 @@ const ServerForm = ({
           autoComplete="off"
           className="grow basis-60"
         />
-        <Button type="submit" disabled={!address.trim()}>
+        <Button type="submit" variant="outline" disabled={!address.trim()}>
           {action}
         </Button>
       </div>
@@ -71,9 +71,36 @@ const ServerForm = ({
   )
 }
 
-const ServerList = ({ sync }: Pick<LocalDatabase, 'sync'>) => {
+const ServerStates = ({ sync }: Pick<LocalDatabase, 'sync'>) => {
   const servers = useSyncExternalStore(sync.servers.subscribe, sync.servers.get)
-  const [main, ...others] = servers
+  const [main] = servers
+
+  return (
+    <ul className="divide-y">
+      {servers.map(({ url, status, syncedAt }) => (
+        <li key={url} className="block py-2">
+          <p className="font-mono break-all">
+            {url}
+            {url === main.url && (
+              <span className="ml-2 px-2 py-0.5 bg-info-subtle text-info-strong text-xs rounded-full">
+                Hlavní
+              </span>
+            )}
+          </p>
+          <p className="text-sm text-fg-subtle">
+            Stav: {stateLabels[status.type]}
+            {status.type === 'Error' && ` (${status.error.type})`}
+            {syncedAt && `, poslední synchronizace ${formatTime(syncedAt)}`}
+          </p>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const ServerControls = ({ sync }: Pick<LocalDatabase, 'sync'>) => {
+  const servers = useSyncExternalStore(sync.servers.subscribe, sync.servers.get)
+  const [main] = servers
 
   const remove = (url: typeof main.url) =>
     succeeds(() =>
@@ -93,44 +120,28 @@ const ServerList = ({ sync }: Pick<LocalDatabase, 'sync'>) => {
       )
     )
 
-  return (
+  return servers.length < 2 ? null : (
     <ul className="divide-y">
-      {servers.map(({ url, status, syncedAt }) => (
+      {servers.map(({ url }) => (
         <li
           key={url}
           className="py-2 flex flex-wrap items-center justify-between gap-2"
         >
-          <div>
-            <p className="font-mono break-all">
-              {url}
-              {url === main.url && (
-                <span className="ml-2 px-2 py-0.5 bg-info-subtle text-info-strong text-xs rounded-full">
-                  Hlavní
-                </span>
-              )}
-            </p>
-            <p className="text-sm text-fg-subtle">
-              Stav: {stateLabels[status.type]}
-              {status.type === 'Error' && ` (${status.error.type})`}
-              {syncedAt && `, poslední synchronizace ${formatTime(syncedAt)}`}
-            </p>
-          </div>
-          {others.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {url !== main.url && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => chooseMain(url)}
-                >
-                  Zvolit jako hlavní
-                </Button>
-              )}
-              <Button variant="outline" size="sm" onClick={() => remove(url)}>
-                Odebrat
+          <span className="font-mono break-all">{url}</span>
+          <div className="flex flex-wrap gap-2">
+            {url !== main.url && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => chooseMain(url)}
+              >
+                Zvolit jako hlavní
               </Button>
-            </div>
-          )}
+            )}
+            <Button variant="outline" size="sm" onClick={() => remove(url)}>
+              Odebrat
+            </Button>
+          </div>
         </li>
       ))}
     </ul>
@@ -147,59 +158,64 @@ export const SyncSettings = ({
 
   return (
     <div className="space-y-2 p-4 bg-surface-subtle rounded-lg border">
-      <h3 className="text-xl">Synchronizace mezi zařízeními</h3>
+      <h2 className="text-xl">Synchronizace mezi zařízeními</h2>
       {restore === 'empty' && (
         <p className="font-bold">
           Server pro tuto frázi a heslo nic neměl. Heslo může být překlepnuté,
           nebo se databáze nikdy nesynchronizovala.
         </p>
       )}
-      <p className="text-sm text-fg-subtle">
-        Server dostává data jen zašifrovaná a nemůže je číst. Vidí číslo
-        databáze, časy a velikost změn a IP adresy vašich zařízení.
-      </p>
-      <p className="text-sm text-fg-subtle">
-        Číslo databáze:{' '}
-        <span
-          className="font-mono break-all select-all"
-          data-testid="database-number"
-        >
-          {databaseNumber}
-        </span>
-      </p>
-      {main ? (
-        <>
-          <ServerList sync={sync} />
+      <ServerStates sync={sync} />
+      <details open={!relay}>
+        <summary className="cursor-pointer py-1 font-medium">
+          Nastavení synchronizace
+        </summary>
+        <div className="space-y-4 pt-2">
           <p className="text-sm text-fg-subtle">
-            Servery v seznamu používají všechna vaše zařízení. Podle hlavního se
-            pozná, jestli je zařízení synchronizované.
+            Server dostává data jen zašifrovaná a nemůže je číst. Vidí číslo
+            databáze, časy a velikost změn a IP adresy vašich zařízení.
           </p>
-          <ServerForm
-            label="Adresa dalšího serveru"
-            action="Přidat server"
-            onSubmit={sync.addServer}
-          />
-          {relay ? (
-            <Button variant="outline" onClick={sync.turnOff}>
-              Vypnout synchronizaci
-            </Button>
+          <p className="text-sm text-fg-subtle">
+            Číslo databáze:{' '}
+            <span
+              className="font-mono break-all select-all"
+              data-testid="database-number"
+            >
+              {databaseNumber}
+            </span>
+          </p>
+          {main ? (
+            <>
+              <p className="text-sm text-fg-subtle">
+                Servery v seznamu používají všechna vaše zařízení. Podle
+                hlavního se pozná, jestli je zařízení synchronizované.
+              </p>
+              <ServerControls sync={sync} />
+              <ServerForm
+                label="Adresa dalšího serveru"
+                action="Přidat server"
+                onSubmit={sync.addServer}
+              />
+              {relay ? (
+                <Button variant="outline" onClick={sync.turnOff}>
+                  Vypnout synchronizaci
+                </Button>
+              ) : (
+                <Button variant="outline" onClick={() => sync.turnOn(main.url)}>
+                  Zapnout synchronizaci
+                </Button>
+              )}
+            </>
           ) : (
-            <Button onClick={() => sync.turnOn(main.url)}>
-              Zapnout synchronizaci
-            </Button>
+            <ServerForm
+              label="Adresa synchronizačního serveru"
+              action="Zapnout synchronizaci"
+              initialAddress={defaultRelay}
+              onSubmit={sync.turnOn}
+            />
           )}
-        </>
-      ) : (
-        <ServerForm
-          label="Adresa synchronizačního serveru"
-          action="Zapnout synchronizaci"
-          initialAddress={defaultRelay}
-          onSubmit={sync.turnOn}
-        />
-      )}
-      <p className="text-sm text-fg-subtle">
-        Na dalším zařízení databázi přidáte její obnovovací frází.
-      </p>
+        </div>
+      </details>
     </div>
   )
 }
