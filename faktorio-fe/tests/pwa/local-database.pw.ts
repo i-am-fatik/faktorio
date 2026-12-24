@@ -6,23 +6,28 @@ import {
   client,
   clientWebsite,
   contact,
-  createFirstDatabase,
+  createDatabase,
   createInvoice,
   createOldDatabase,
+  databaseMenu,
+  databaseName,
   defaultSupplyYear,
+  deleteDatabase,
   exportDatabase,
   description,
   fileName,
-  importFirstDatabase,
+  fillNewDatabase,
+  importDatabase,
   leaveOldDatabase,
   noisePicture,
+  openButton,
+  openDatabaseHeading,
   openForm,
   origin,
   registeredCompany,
   savePrice,
   serveFrontend,
   startChoice,
-  startImport,
   stayOnDevice,
   submitInvoice,
   submitPrice
@@ -90,11 +95,6 @@ const saveDetails = async (page: Page) => {
   await page.reload()
 }
 
-const deleteDatabase = async (page: Page) => {
-  page.once('dialog', (dialog) => dialog.accept())
-  await page.getByRole('button', { name: 'Smazat' }).click()
-}
-
 const heldLocks = (page: Page) =>
   page.evaluate(async () => {
     const { held } = await navigator.locks.query()
@@ -107,11 +107,6 @@ const waitForImportedRecords = (page: Page) => {
     (await heldLocks(page)).filter((name) => lockOfOneDatabase.test(name))
       .length
   return expect.poll(countOpenDatabases, { intervals: [20] }).toBe(2)
-}
-
-const startCreatingDatabase = async (page: Page, name: string) => {
-  await page.getByPlaceholder('Zadejte název databáze').fill(name)
-  await page.getByRole('button', { name: 'Vytvořit .sqlite' }).click()
 }
 
 const createOldDatabaseWithInvoices = (count: number) =>
@@ -350,11 +345,10 @@ test('works without a connection', async ({ context, page }) => {
 
 test('imports a file once and forgets a deleted database', async ({ page }) => {
   const content = await createOldDatabase()
-  await importFirstDatabase(page, 'import.sqlite', content)
+  await importDatabase(page, 'import.sqlite', content)
   await page.waitForURL(`${origin}/start/phrase`)
-  await page.goto(`${origin}/local-dbs`)
-  await startImport(page, 'import.sqlite', content)
-  await expect(page.getByText("'import.sqlite' již existuje")).toBeVisible()
+  await importDatabase(page, 'import.sqlite', content)
+  await expect(page.getByText("'import' již existuje")).toBeVisible()
 
   await page.goto(`${origin}/contacts`)
   await expect(page.getByText(client).first()).toBeVisible()
@@ -366,8 +360,7 @@ test('imports a file once and forgets a deleted database', async ({ page }) => {
       Object.keys(localStorage).filter((key) => key.includes('phrase'))
     )
   expect(await readPhraseKeys()).toHaveLength(1)
-  page.on('dialog', (dialog) => dialog.accept())
-  await page.getByRole('button', { name: 'Smazat' }).click()
+  await deleteDatabase(page, 'import')
   await expect(startChoice(page)).toBeVisible()
   expect(await readPhraseKeys()).toEqual([])
   await page.goto(`${origin}/local-dbs`)
@@ -469,21 +462,24 @@ test('leaves a local database that was deleted in another tab', async ({
 const readUser = (page: Page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem('faktorio_local_user')!))
 
-test('keeps the local user while the list of databases opens', async ({
+test('opens a database for a user with a stored name and for one without', async ({
   page
 }) => {
   await leaveOldDatabase(page, await createOldDatabase())
   const { id, name } = await readUser(page)
-  await page.evaluate(() => localStorage.removeItem('faktorio_active_db'))
-  await page.goto(`${origin}/local-dbs`)
-  const userName = page.getByLabel('Jméno')
-  await expect(userName).toHaveValue(name)
+  const closeAndOpen = async () => {
+    await page.evaluate(() => localStorage.removeItem('faktorio_active_db'))
+    await page.goto(`${origin}/local-dbs`)
+    await expect(page.locator('main input')).toHaveCount(0)
+    await openButton(page, databaseName).click()
+    await expect(page).toHaveURL(`${origin}/invoices`)
+    await expect(page.getByLabel('Rok')).toBeVisible()
+  }
+  await closeAndOpen()
   expect(await readUser(page)).toMatchObject({ id, name })
-
-  await userName.fill('Jana Nová')
-  await page.getByRole('button', { name: 'Uložit údaje' }).click()
-  await expect(page.getByText('údaje byly úspěšně uloženy')).toBeVisible()
-  expect(await readUser(page)).toMatchObject({ id, name: 'Jana Nová' })
+  await page.evaluate(() => localStorage.removeItem('faktorio_local_user'))
+  await closeAndOpen()
+  await openContact(page, client)
 })
 
 test('keeps the local user whose details did not load', async ({
@@ -495,22 +491,25 @@ test('keeps the local user whose details did not load', async ({
   await page.evaluate(() => localStorage.removeItem('faktorio_active_db'))
   await context.route('**/sw.js', (route) => route.abort())
   await context.route('**/assets/zodDbSchemas-*.js', (route) => route.abort())
-  await page.goto(`${origin}/local-dbs`)
-  await expect(page.getByText(fileName)).toBeVisible()
-  const notLoaded = page.getByText('Uložené uživatelské údaje se nenačetly')
   const content = await createOldDatabase()
   for (const act of [
-    () => page.getByRole('button', { name: 'Načíst' }).click(),
-    () => page.getByRole('button', { name: 'Export' }).click(),
-    () => startImport(page, 'druha.sqlite', content),
-    () => startCreatingDatabase(page, 'nova'),
-    () => page.getByRole('button', { name: 'Uložit údaje' }).click()
+    () => openButton(page, databaseName).click(),
+    async () => {
+      await databaseMenu(page, databaseName).click()
+      await page.getByRole('menuitem', { name: 'Exportovat' }).click()
+    },
+    () => importDatabase(page, 'druha.sqlite', content),
+    async () => {
+      await page.goto(`${origin}/start/new`)
+      await fillNewDatabase(page, 'nova')
+    }
   ]) {
-    await page.reload()
-    await expect(page.getByText(fileName)).toBeVisible()
-    await page.getByLabel('Jméno').fill('Jana Nová')
+    await page.goto(`${origin}/local-dbs`)
+    await expect(databaseMenu(page, databaseName)).toBeVisible()
     await act()
-    await expect(notLoaded).toBeVisible()
+    await expect(
+      page.getByText('Uložené uživatelské údaje se nenačetly')
+    ).toBeVisible()
   }
   expect(await readUser(page)).toMatchObject({ id })
 })
@@ -578,6 +577,16 @@ test('opens the database in two tabs that start one after the other while SQLite
   }
 })
 
+const addClosedDatabase = async (page: Page) => {
+  await importDatabase(page, 'druha.sqlite', await createOldDatabase())
+  await page.waitForURL(`${origin}/start/phrase`)
+  await page.goto(`${origin}/local-dbs`)
+  await openButton(page, databaseName).click()
+  await expect(page.getByLabel('Rok')).toBeVisible()
+  await page.goto(`${origin}/local-dbs`)
+  await expect(openDatabaseHeading(page, databaseName)).toBeVisible()
+}
+
 test('says at once that another database did not open next to an open one', async ({
   context,
   page
@@ -585,27 +594,11 @@ test('says at once that another database did not open next to an open one', asyn
   await context.route('**/sw.js', (route) => route.abort())
   await leaveOldDatabase(page, await createOldDatabase())
   await openContact(page, client)
-  await page.goto(`${origin}/local-dbs`)
-  await startImport(page, 'druha.sqlite', await createOldDatabase())
-  await expect(page.getByText('byla úspěšně importována')).toBeVisible()
-  const load = page
-    .getByRole('listitem')
-    .filter({ hasText: 'druha' })
-    .getByRole('button', { name: 'Načíst' })
-  await startImport(
-    page,
-    'import.sqlite',
-    await createOldDatabaseWithInvoices(1500)
-  )
-  await expect(load).toBeDisabled()
-  await expect(page.getByText('byla úspěšně importována')).toBeVisible({
-    timeout: 30_000
-  })
-
+  await addClosedDatabase(page)
   await page.reload()
-  await expect(load).toBeEnabled()
+  await expect(openButton(page, 'druha')).toBeEnabled()
   await context.route('**/assets/sqlite3-*.wasm', (route) => route.abort())
-  await load.click()
+  await openButton(page, 'druha').click()
   await expect(
     page.getByText('Chyba při načítání databáze: Úložiště v prohlížeči selhalo')
   ).toBeVisible()
@@ -660,9 +653,7 @@ test('says every time that a database is held elsewhere and opens it once it is 
   await leaveOldDatabase(page, await createOldDatabase())
   await openContact(page, client)
   const known = await listDirectories(page)
-  await page.goto(`${origin}/local-dbs`)
-  await startImport(page, 'druha.sqlite', await createOldDatabase())
-  await expect(page.getByText('byla úspěšně importována')).toBeVisible()
+  await addClosedDatabase(page)
   const [added] = (await listDirectories(page)).filter(
     (name) => !known.includes(name)
   )
@@ -671,8 +662,7 @@ test('says every time that a database is held elsewhere and opens it once it is 
   await holder.goto(`${origin}/robots.txt`)
   expect(await holdDirectory(holder, added)).toBeGreaterThan(0)
 
-  const second = page.getByRole('listitem').filter({ hasText: 'druha' })
-  const load = second.getByRole('button', { name: 'Načíst' })
+  const load = openButton(page, 'druha')
   const refuses = async () => {
     await load.click()
     await expect(
@@ -688,16 +678,13 @@ test('says every time that a database is held elsewhere and opens it once it is 
   await expect(contact(page, 'Odběratel Beta')).toBeVisible()
 
   await page.evaluate(() => localStorage.removeItem('faktorio_active_db'))
-  await page.goto(`${origin}/local-dbs`)
-  const first = page.getByRole('listitem').filter({ hasText: fileName })
-  await first.getByRole('button', { name: 'Export' }).click()
-  await expect(page.getByText('byla úspěšně exportována')).toBeVisible()
+  await exportDatabase(page)
   await refuses()
   await refuses()
   await holder.close()
   await expect(async () => {
     await load.click({ timeout: 1000 })
-    await expect(second.getByText('Aktivní')).toBeVisible()
+    await expect(page).toHaveURL(`${origin}/invoices`)
   }).toPass({ intervals: [4000] })
 })
 
@@ -711,10 +698,9 @@ test('says that a private window keeps no data', async ({ page }) => {
   await expect(
     page.getByText(`Seznam databází se nepodařilo načíst: ${reason}`)
   ).toBeVisible()
-  await startCreatingDatabase(page, 'nova')
-  await expect(
-    page.getByText(`Nepodařilo se vytvořit databázi: ${reason}`)
-  ).toBeVisible()
+  await page.goto(`${origin}/start/new`)
+  await fillNewDatabase(page, 'nova')
+  await expect(page.getByText(reason)).toBeVisible()
 })
 
 test('says that the browser is too old and opens the database once it is updated', async ({
@@ -780,24 +766,17 @@ test('imports a file once when another version was open at the first try', async
   await expect(startChoice(newer)).toBeHidden()
 
   const content = await createOldDatabaseWithInvoices(1500)
-  await startImport(newer, 'import.sqlite', content)
+  await importDatabase(newer, 'import.sqlite', content)
   await expect(
-    newer.getByText(`Chyba při importu databáze: ${otherVersion}`)
+    newer.getByText(`Soubor se nepodařilo importovat: ${otherVersion}`)
   ).toBeVisible()
   await page.close()
-  await newer.getByLabel('Importovat databázi (.sqlite)').setInputFiles([])
-  await startImport(newer, 'import.sqlite', content)
-  await expect(newer.getByText('byla úspěšně importována')).toBeVisible({
-    timeout: 30_000
-  })
-
-  const imported = newer.getByRole('listitem').filter({ hasText: 'import' })
-  newer.on('dialog', (dialog) => dialog.accept())
-  await imported.getByRole('button', { name: 'Smazat' }).click()
-  await expect(newer.getByText('byla úspěšně smazána')).toBeVisible()
-  await newer.reload()
-  await expect(newer.getByText(fileName)).toBeVisible()
-  await expect(imported).toBeHidden()
+  await importDatabase(newer, 'import.sqlite', content)
+  await newer.waitForURL(`${origin}/start/phrase`, { timeout: 30_000 })
+  await newer.goto(`${origin}/local-dbs`)
+  await deleteDatabase(newer, 'import')
+  await expect(databaseMenu(newer, databaseName)).toBeVisible()
+  await expect(databaseMenu(newer, 'import')).toBeHidden()
 })
 
 test('works on after a save the device had no room for', async ({
@@ -820,9 +799,10 @@ test('works on after a save the device had no room for', async ({
   await page.getByRole('button', { name: 'Uložit' }).click()
   await expect(page.getByText('Údaje byly úspěšně uloženy')).toBeVisible()
   await goInsideApp(page, '/local-dbs')
-  await expect(page.getByText(fileName).first()).toBeVisible()
-  await startCreatingDatabase(page, 'druha')
-  await expect(page.getByText('Aktivní databáze: druha.sqlite')).toBeVisible()
+  await page.getByRole('link', { name: 'Přidat databázi' }).click()
+  await startChoice(page).click()
+  await fillNewDatabase(page, 'druha')
+  await page.waitForURL(`${origin}/start/phrase`)
 })
 
 test('asks to save the phrase of a new database until the user confirms it', async ({
@@ -833,7 +813,7 @@ test('asks to save the phrase of a new database until the user confirms it', asy
       document.title = text
     }
   })
-  await createFirstDatabase(page, 'prvni')
+  await createDatabase(page, 'prvni')
   const phrase = page.getByTestId('recovery-phrase')
   await expect(phrase).toHaveText(/^([a-z]+ ){23}[a-z]+$/)
   const words = await phrase.innerText()
@@ -871,14 +851,12 @@ test('asks for the phrase of an old database and keeps it next to a new one', as
   const phrase = page.getByTestId('recovery-phrase')
   const words = await phrase.innerText()
 
-  await startCreatingDatabase(page, 'druha')
-  await expect(page.getByText('Aktivní databáze: druha.sqlite')).toBeVisible()
+  await createDatabase(page, 'druha')
   await expect(phrase).not.toHaveText(words)
-  await page
-    .getByRole('listitem')
-    .filter({ hasText: fileName })
-    .getByRole('button', { name: 'Načíst' })
-    .click()
+  await openButton(page, databaseName).click()
+  await expect(page.getByLabel('Rok')).toBeVisible()
+  await page.goto(`${origin}/local-dbs`)
+  await expect(openDatabaseHeading(page, databaseName)).toBeVisible()
   await expect(phrase).toHaveText(words)
   await page.goto(`${origin}/contacts`)
   await expect(contact(page, client)).toBeVisible()
@@ -890,22 +868,20 @@ test('says that a database did not open and sends nothing', async ({
   await leaveOldDatabase(page, [1, 2, 3])
   await page.goto(`${origin}/invoices`)
   await expect(
-    page.getByText(`Lokální databázi ${fileName} se nepodařilo otevřít`)
+    page.getByText(`Lokální databázi ${databaseName} se nepodařilo otevřít`)
   ).toBeVisible()
   expect(sentElsewhere.join()).not.toContain(apiHost)
   await page.getByRole('button', { name: 'Přejít na seznam databází' }).click()
-  await expect(page.getByText(fileName)).toBeVisible()
+  await expect(databaseMenu(page, databaseName)).toBeVisible()
   expect(await readOldFile(page)).toEqual([1, 2, 3])
 
   const error = page.getByText('Chyba při načítání databáze')
-  await page.getByRole('button', { name: 'Načíst' }).click()
+  await openButton(page, databaseName).click()
   await expect(error).toBeVisible()
-  await startImport(page, 'druha.sqlite', await createOldDatabase())
-  await expect(page.getByText('byla úspěšně importována')).toBeVisible()
   await goInsideApp(page, '/privacy')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await page.goBack()
-  await expect(page.getByText('druha.sqlite')).toBeVisible()
+  await expect(databaseMenu(page, databaseName)).toBeVisible()
   await expect(error).toBeHidden()
 })
 
@@ -916,30 +892,30 @@ test('keeps an import while a slower tab imports another file', async ({
   const other = await context.newPage()
   const otherDevTools = await context.newCDPSession(other)
   await otherDevTools.send('Emulation.setCPUThrottlingRate', { rate: 4 })
-  await importFirstDatabase(
+  await importDatabase(
     page,
     'import.sqlite',
     await createOldDatabaseWithInvoices(300)
   )
   await waitForImportedRecords(page)
-  await importFirstDatabase(other, 'druha.sqlite', await createOldDatabase())
+  await importDatabase(other, 'druha.sqlite', await createOldDatabase())
   for (const tab of [page, other]) {
     await tab.waitForURL(`${origin}/start/phrase`)
   }
 
   await page.goto(`${origin}/local-dbs`)
-  await expect(page.getByText('import.sqlite').first()).toBeVisible()
-  await expect(page.getByText('druha.sqlite').first()).toBeVisible()
+  await expect(databaseMenu(page, 'import')).toBeVisible()
+  await expect(databaseMenu(page, 'druha')).toBeVisible()
 })
 
 test('imports a file again after an interrupted import', async ({ page }) => {
   const content = await createOldDatabaseWithInvoices(1500)
-  await importFirstDatabase(page, 'import.sqlite', content)
+  await importDatabase(page, 'import.sqlite', content)
   await waitForImportedRecords(page)
   await page.goto(`${origin}/local-dbs`)
   await expect(startChoice(page)).toBeVisible()
 
-  await importFirstDatabase(page, 'import.sqlite', content)
+  await importDatabase(page, 'import.sqlite', content)
   await page.waitForURL(`${origin}/start/phrase`)
   const exported = await exportDatabase(page)
   expect(exported.exec('SELECT count(*) FROM invoice')[0].values).toEqual([
@@ -1151,7 +1127,7 @@ test('works in one tab when the browser cannot share a database between tabs', a
   }
   await createInvoice(page, '2026-002')
   await page.goto(`${origin}/local-dbs`)
-  await expect(page.getByText('Aktivní databáze:')).toBeVisible()
+  await expect(page.getByText('Otevřená databáze:')).toBeVisible()
 
   await page.close()
   await refused.goto(`${origin}/invoices`)
@@ -1187,13 +1163,13 @@ test('leaves a local database deleted while it opens', async ({
   await expect(page.getByLabel('Rok')).toBeVisible({ timeout: 30_000 })
   const other = await context.newPage()
   await other.goto(`${origin}/local-dbs`)
-  await expect(other.getByRole('button', { name: 'Smazat' })).toBeVisible()
+  await expect(databaseMenu(other, databaseName)).toBeVisible()
   await page.reload({ waitUntil: 'commit' })
   await deleteDatabase(other)
   await expect(
     page
       .getByRole('link', { name: 'Začít nově' })
-      .or(page.getByText(`'${fileName}' v tomto zařízení není`))
+      .or(page.getByText(`'${databaseName}' v tomto zařízení není`))
   ).toBeVisible({ timeout: 30_000 })
   await expect(startChoice(other)).toBeVisible()
 })

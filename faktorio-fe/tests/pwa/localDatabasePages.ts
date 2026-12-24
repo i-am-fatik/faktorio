@@ -1,4 +1,9 @@
-import { type BrowserContext, expect, type Page } from '@playwright/test'
+import {
+  type BrowserContext,
+  expect,
+  type Locator,
+  type Page
+} from '@playwright/test'
 import { readdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -15,7 +20,8 @@ const migrations = fileURLToPath(
 const outDir = path.join(tmpdir(), 'faktorio-local-database')
 export const defaultSupplyYear = dayjs().subtract(1, 'month').year()
 
-export const fileName = 'firma.sqlite'
+export const databaseName = 'firma'
+export const fileName = `${databaseName}.sqlite`
 export const apiHost = 'api.example.test'
 export const client = 'Odběratel Alfa'
 export const clientWebsite = 'odberatel-alfa.example'
@@ -205,7 +211,38 @@ export const fillNewDatabase = async (
   await page.getByRole('button', { name: 'Vytvořit databázi' }).click()
 }
 
-export const createFirstDatabase = async (
+export const openDatabaseHeading = (page: Page, name: string) =>
+  page.getByRole('heading', {
+    name: `Otevřená databáze: ${name}`,
+    exact: true
+  })
+
+export const databaseMenu = (page: Page, name: string) =>
+  page.getByRole('button', { name: `Další akce pro ${name}`, exact: true })
+
+export const openButton = (page: Page, name: string) =>
+  page
+    .getByRole('listitem')
+    .filter({ has: databaseMenu(page, name) })
+    .getByRole('button', { name: 'Otevřít' })
+
+export const waitForClosedMenu = (page: Page) =>
+  expect(page.locator('[role=menu]')).toHaveCount(0)
+
+export const askToDelete = async (page: Page, name: string) => {
+  await databaseMenu(page, name).click()
+  await page.getByRole('menuitem', { name: 'Smazat' }).click()
+  await waitForClosedMenu(page)
+}
+
+export const deleteDatabase = async (page: Page, name = databaseName) => {
+  await askToDelete(page, name)
+  await page.getByLabel('Pro smazání napište její název').fill(name)
+  await page.getByRole('button', { name: 'Smazat', exact: true }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+}
+
+export const createDatabase = async (
   page: Page,
   name: string,
   password = ''
@@ -214,7 +251,7 @@ export const createFirstDatabase = async (
   await fillNewDatabase(page, name, password)
   await page.waitForURL(`${origin}/start/phrase`)
   await page.goto(`${origin}/local-dbs`)
-  await expect(page.getByText(`Aktivní databáze: ${name}.sqlite`)).toBeVisible()
+  await expect(openDatabaseHeading(page, name)).toBeVisible()
 }
 
 export const fillRestore = async (
@@ -232,14 +269,7 @@ export const fillRestore = async (
   await page.getByRole('button', { name: 'Obnovit data' }).click()
 }
 
-export const startImport = (page: Page, name: string, content: number[]) =>
-  page.getByLabel('Importovat databázi (.sqlite)').setInputFiles({
-    name,
-    mimeType: 'application/octet-stream',
-    buffer: Buffer.from(content)
-  })
-
-export const importFirstDatabase = async (
+export const importDatabase = async (
   page: Page,
   name: string,
   content: number[]
@@ -258,9 +288,10 @@ export const startChoice = (page: Page) =>
 
 export const exportDatabase = async (page: Page) => {
   await page.goto(`${origin}/local-dbs`)
+  await page.getByRole('button', { name: 'Další akce pro' }).first().click()
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Export' }).click()
+    page.getByRole('menuitem', { name: 'Exportovat' }).click()
   ])
   const content = await readFile(await download.path())
   return new (await initSqlJs()).Database(content)
@@ -281,3 +312,33 @@ export const noisePicture = (page: Page, width: number, height: number) =>
     },
     [width, height]
   )
+
+export const measureScreen = (page: Page) =>
+  page.evaluate(() => {
+    const visible = (selector: string) =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          `:is(main, [role=dialog]) ${selector}`
+        )
+      ].filter((element) => element.offsetWidth > 0)
+    return {
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+      cutTexts: visible(':is(button, a.inline-flex, h2, li > span)').filter(
+        ({ scrollWidth, clientWidth }) => scrollWidth > clientWidth
+      ).length,
+      mainActions: visible('.bg-primary').length,
+      fieldsWithoutLabel: visible(
+        ':is(input:not([aria-hidden]), textarea, [role=radio], [role=checkbox])'
+      ).filter((field) => !(field as HTMLInputElement).labels?.length).length
+    }
+  })
+
+export const reach = async (page: Page, target: Locator) => {
+  const isFocused = () =>
+    target.evaluate((element) => element === document.activeElement)
+  await expect(target).toBeEnabled()
+  for (let presses = 0; presses < 40 && !(await isFocused()); presses++) {
+    await page.keyboard.press('Tab')
+  }
+  await expect(target).toBeFocused()
+}

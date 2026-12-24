@@ -1,7 +1,6 @@
 import {
   type Browser,
   expect as playwrightExpect,
-  type Locator,
   type Page,
   test
 } from '@playwright/test'
@@ -12,15 +11,19 @@ import {
 } from '../../src/lib/local-db/openTestRelay'
 import {
   contact,
-  createFirstDatabase,
+  createDatabase,
   createOldDatabase,
+  databaseMenu,
+  databaseName,
   defaultServerPort,
-  fileName,
   fillNewDatabase,
   fillRestore,
-  importFirstDatabase,
+  importDatabase,
   leaveOldDatabase,
+  measureScreen,
+  openDatabaseHeading,
   origin,
+  reach,
   registeredCompany,
   serveFrontend,
   startChoice,
@@ -89,8 +92,16 @@ test('offers three choices on a device without a database', async ({
 
   await leaveOldDatabase(page, await createOldDatabase())
   await page.goto(`${origin}/local-dbs`)
-  await expect(page.getByText(`Aktivní databáze: ${fileName}`)).toBeVisible()
+  const openDatabase = openDatabaseHeading(page, databaseName)
+  await expect(openDatabase).toBeVisible()
   await expect(startChoice(page)).toBeHidden()
+  await page.getByRole('link', { name: 'Přidat databázi' }).click()
+  await expectChoices(page)
+  await page.getByRole('link', { name: 'Zpět' }).click()
+  await expect(openDatabase).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Další akce pro' })
+  ).toHaveCount(1)
 })
 
 test('syncs a new database through the server the user entered', async ({
@@ -108,7 +119,7 @@ test('syncs a new database through the server the user entered', async ({
   await fillNewDatabase(page, 'nova')
   await expect(page.getByText('má začínat wss://')).toBeVisible()
   await page.goto(`${origin}/local-dbs`)
-  await expect(page.getByText('nova.sqlite')).toBeHidden()
+  await expectChoices(page)
 
   await page.goto(`${origin}/start/new`)
   await page.getByLabel('Vlastní server').click()
@@ -124,12 +135,17 @@ test('syncs a new database through the server the user entered', async ({
   await ownServer.stop()
 })
 
-test('refuses a second database of the same name', async ({ browser }) => {
+test('offers a free name and refuses a used one', async ({ browser }) => {
   const page = await openDevice(browser)
-  await createFirstDatabase(page, 'firma')
+  await createDatabase(page, 'firma')
+  await page.goto(`${origin}/start/restore`)
+  await expect(page.getByLabel('Název v tomto zařízení')).toHaveValue('firma-2')
   await page.goto(`${origin}/start/new`)
+  await expect(page.getByLabel('Název databáze')).toHaveValue('firma-2')
+  await page.getByLabel('Název databáze').fill('')
+  await expect(button(page, 'Vytvořit databázi')).toBeDisabled()
   await fillNewDatabase(page, 'firma')
-  await expect(page.getByText("'firma.sqlite' již existuje")).toBeVisible()
+  await expect(page.getByText("'firma' již existuje")).toBeVisible()
 })
 
 test('asks to save the phrase and lets the user leave it for later', async ({
@@ -250,8 +266,8 @@ const expectRestored = async (page: Page) => {
 
 const listDatabases = async (page: Page) => {
   await page.goto(`${origin}/local-dbs`)
-  await expect(button(page, 'Export').first()).toBeVisible()
-  return page.getByRole('listitem').filter({ hasText: '.sqlite' }).count()
+  await expect(databaseMenu(page, databaseName)).toBeVisible()
+  return page.getByRole('button', { name: 'Další akce pro' }).count()
 }
 
 test('restores the data and corrects a mistyped password', async ({
@@ -345,14 +361,14 @@ test('opens an imported file and asks to save its phrase', async ({
   browser
 }) => {
   const page = await openDevice(browser)
-  await importFirstDatabase(page, 'poskozena.sqlite', [1, 2, 3])
+  await importDatabase(page, 'poskozena.sqlite', [1, 2, 3])
   await expect(page.getByText('Soubor se nepodařilo importovat')).toBeVisible()
-  await importFirstDatabase(page, 'prazdna.sqlite', [])
+  await importDatabase(page, 'prazdna.sqlite', [])
   await expect(page.getByText('Soubor je prázdný.')).toBeVisible()
   await page.goto(`${origin}/local-dbs`)
   await expectChoices(page)
 
-  await importFirstDatabase(
+  await importDatabase(
     page,
     'zaloha.sqlite',
     await createOldDatabase(['2026-001'])
@@ -363,24 +379,6 @@ test('opens an imported file and asks to save its phrase', async ({
   await expect(page.getByRole('link', { name: '2026-001' })).toBeVisible()
 })
 
-const measureScreen = (page: Page) =>
-  page.evaluate(() => {
-    const visible = (selector: string) =>
-      [...document.querySelectorAll<HTMLElement>(`main ${selector}`)].filter(
-        (element) => element.offsetWidth > 0
-      )
-    return {
-      overflow: document.documentElement.scrollWidth - window.innerWidth,
-      cutButtons: visible(':is(button, a.inline-flex)').filter(
-        ({ scrollWidth, clientWidth }) => scrollWidth > clientWidth
-      ).length,
-      mainActions: visible('.bg-primary').length,
-      fieldsWithoutLabel: visible(
-        ':is(input:not([aria-hidden]), textarea, [role=radio], [role=checkbox])'
-      ).filter((field) => !(field as HTMLInputElement).labels?.length).length
-    }
-  })
-
 for (const width of [375, 1280]) {
   test(`fits every screen of the setup in ${width} px`, async ({ browser }) => {
     const page = await openDevice(browser)
@@ -390,7 +388,7 @@ for (const width of [375, 1280]) {
       await expect(page.getByRole('heading', { name: heading })).toBeVisible()
       expect(await measureScreen(page), heading).toEqual({
         overflow: 0,
-        cutButtons: 0,
+        cutTexts: 0,
         mainActions: 1,
         fieldsWithoutLabel: 0
       })
@@ -418,22 +416,9 @@ for (const width of [375, 1280]) {
 
     const other = await openTestRelay(await findFreePort())
     await restore(page, phrase, password, other.url)
-    await expect(page.getByText("'firma.sqlite' již existuje")).toBeVisible()
-    await page.getByLabel('Název v tomto zařízení').fill('druha')
-    await button(page, 'Obnovit data').click()
     await expectFit('Server nic neměl')
     await other.stop()
   })
-}
-
-const reach = async (page: Page, target: Locator) => {
-  const isFocused = () =>
-    target.evaluate((element) => element === document.activeElement)
-  await expect(target).toBeEnabled()
-  for (let presses = 0; presses < 40 && !(await isFocused()); presses++) {
-    await page.keyboard.press('Tab')
-  }
-  await expect(target).toBeFocused()
 }
 
 test('finishes the setup with a keyboard only', async ({ browser }) => {

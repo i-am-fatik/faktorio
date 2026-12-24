@@ -24,6 +24,10 @@ test('submits the reported invoicing details with a default bank account', async
     timeout: 30_000
   })
 
+  await page.goto(`${url}/local-dbs`)
+  await expect(page.getByText('Jste přihlášeni pomocí')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Přidat databázi' })).toBeHidden()
+
   await page.goto(`${url}/my-details`)
   await expect(
     page.getByRole('heading', { name: 'Moje fakturační údaje' })
