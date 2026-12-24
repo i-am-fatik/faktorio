@@ -97,7 +97,9 @@ export function InvoicesDownloadButton({
       ])
 
       const invoicingDetails = await utils.invoicingDetails.fetch()
-      const logoUrl = await resolveLogoForDisplay(invoicingDetails?.logo_url)
+      const logoUrl = await resolveLogoForDisplay(
+        invoicingDetails?.logo_url
+      ).catch(() => null)
       const zipWriter =
         format === 'zip'
           ? new ZipWriter(new BlobWriter('application/zip'))

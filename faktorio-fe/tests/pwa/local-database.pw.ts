@@ -252,6 +252,23 @@ for (const { logo, name, makeLogo, storedAs } of [
   })
 }
 
+test('downloads invoices in bulk without a logo it cannot load', async ({
+  page
+}) => {
+  const oldDatabase = new (await initSqlJs()).Database(
+    new Uint8Array(await createOldDatabase(['2026-001']))
+  )
+  oldDatabase.run('UPDATE user_invoicing_detail SET logo_url = ?', [
+    'https://example.test/logo.svg'
+  ])
+  await leaveOldDatabase(page, [...oldDatabase.export()])
+  await page.goto(`${origin}/invoices`)
+  await page.getByRole('button', { name: 'Stáhnout' }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('menuitem', { name: 'ZIP' }).click()
+  expect((await download).suggestedFilename()).toContain('.zip')
+})
+
 test('shows the changes of another tab', async ({ context, page }) => {
   await leaveOldDatabase(page, await createOldDatabase())
   await page.goto(`${origin}/invoices`)
