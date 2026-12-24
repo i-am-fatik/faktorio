@@ -12,7 +12,8 @@ export const RecoveryPhraseReminder = ({
   const isPhraseSaved = useSyncExternalStore(isSaved.subscribe, isSaved.get)
   const relay = useSyncExternalStore(sync.relay.subscribe, sync.relay.get)
   const [location] = useLocation()
-  return isPhraseSaved || location === '/local-dbs' ? null : (
+  const isPhraseOnPage = ['/local-dbs', '/start/phrase'].includes(location)
+  return isPhraseSaved || isPhraseOnPage ? null : (
     <Alert className="mb-4">
       <AlertTitle>Uložte si obnovovací frázi</AlertTitle>
       <AlertDescription>

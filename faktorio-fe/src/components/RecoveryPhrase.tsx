@@ -8,8 +8,10 @@ export const RecoveryPhrase = ({
   hasPassword,
   isSaved,
   confirmSaved,
-  sync
-}: LocalDatabase['recoveryPhrase'] & Pick<LocalDatabase, 'sync'>) => {
+  sync,
+  onContinue
+}: LocalDatabase['recoveryPhrase'] &
+  Pick<LocalDatabase, 'sync'> & { onContinue?: () => void }) => {
   const isPhraseSaved = useSyncExternalStore(isSaved.subscribe, isSaved.get)
   const relay = useSyncExternalStore(sync.relay.subscribe, sync.relay.get)
   const [isRequested, setIsRequested] = useState(false)
@@ -62,7 +64,22 @@ export const RecoveryPhrase = ({
             {isShown ? 'Skrýt obnovovací frázi' : 'Zobrazit obnovovací frázi'}
           </Button>
         ) : (
-          <Button onClick={confirmSaved}>Frázi mám uloženou</Button>
+          <Button
+            onClick={() => {
+              confirmSaved()
+              onContinue?.()
+            }}
+          >
+            Frázi mám uloženou
+          </Button>
+        )}
+        {onContinue && (
+          <Button
+            variant={isPhraseSaved ? 'default' : 'outline'}
+            onClick={onContinue}
+          >
+            {isPhraseSaved ? 'Pokračovat' : 'Později'}
+          </Button>
         )}
         {!relay && (
           <Button variant="outline" onClick={() => sync.turnOn()}>

@@ -20,7 +20,7 @@ export const NewDatabase = () => {
   const [passwordAgain, setPasswordAgain] = useState('')
   const [relay, setRelay] = useState(defaultRelay)
   const { isStoring, problem, setProblem, storeAndOpen } =
-    useNewDatabase('/local-dbs')
+    useNewDatabase('/start/phrase')
 
   const create = async (event: FormEvent) => {
     event.preventDefault()

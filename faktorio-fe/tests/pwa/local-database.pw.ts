@@ -16,6 +16,7 @@ import {
   noisePicture,
   openForm,
   origin,
+  registeredCompany,
   savePrice,
   serveFrontend,
   startImport,
@@ -25,33 +26,6 @@ import {
 } from './localDatabasePages'
 
 const year = new Date().getFullYear()
-const registeredCompany = {
-  ico: '12345678',
-  obchodniJmeno: 'Registr s.r.o.',
-  sidlo: {
-    kodStatu: 'CZ',
-    nazevStatu: 'Česká republika',
-    kodKraje: 1,
-    nazevKraje: 'Kraj',
-    kodObce: 1,
-    nazevObce: 'Brno',
-    cisloDomovni: 1,
-    kodCastiObce: 1,
-    nazevCastiObce: 'Část',
-    kodAdresnihoMista: 1,
-    psc: 30100,
-    textovaAdresa: 'Část 1, Brno',
-    typCisloDomovni: 1,
-    standardizaceAdresy: true
-  },
-  pravniForma: '112',
-  datumVzniku: '2026-01-01',
-  datumAktualizace: '2026-01-01',
-  icoId: '1',
-  adresaDorucovaci: { radekAdresy1: 'Část 1' },
-  primarniZdroj: 'ros',
-  czNace: []
-}
 const readOldFile = (page: Page) =>
   page.evaluate(async (name) => {
     const root = await navigator.storage.getDirectory()
