@@ -45,7 +45,7 @@ export const ImportDatabase = () => {
           <Button type="submit" disabled={isStoring}>
             {isStoring ? 'Importuji...' : 'Importovat'}
           </Button>
-          {!isStoring && <ButtonLink href="/local-dbs">Zpět</ButtonLink>}
+          {!isStoring && <ButtonLink href="/start">Zpět</ButtonLink>}
         </div>
       </form>
     </SetupScreen>

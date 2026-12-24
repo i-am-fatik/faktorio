@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { addSharedDatabase } from '@/lib/local-db/localDatabases'
 import { findNameProblem } from '@/lib/local-db/localUser'
 import { defaultRelay } from '@/lib/local-db/sync'
+import { useNewDatabaseName } from '@/lib/local-db/useDatabaseNames'
 import { ServerChoice } from './ServerChoice'
 import { SetupScreen } from './SetupScreen'
 import { useStoreAndOpen } from './useStoreAndOpen'
@@ -19,7 +20,7 @@ export const keepEntryToCorrect = (entry: typeof emptyEntry) => {
 }
 
 export const RestoreDatabase = () => {
-  const [name, setName] = useState('firma')
+  const [name, setName] = useNewDatabaseName()
   const [phrase, setPhrase] = useState(entryToCorrect.phrase)
   const [password, setPassword] = useState('')
   const [relay, setRelay] = useState(entryToCorrect.relay)
@@ -78,10 +79,10 @@ export const RestoreDatabase = () => {
           />
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={isStoring}>
+          <Button type="submit" disabled={isStoring || !name}>
             {isStoring ? 'Obnovuji...' : 'Obnovit data'}
           </Button>
-          {!isStoring && <ButtonLink href="/local-dbs">Zpět</ButtonLink>}
+          {!isStoring && <ButtonLink href="/start">Zpět</ButtonLink>}
         </div>
       </form>
     </SetupScreen>

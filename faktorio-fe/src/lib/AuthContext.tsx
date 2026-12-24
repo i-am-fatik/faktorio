@@ -27,6 +27,7 @@ interface AuthContextType {
   user: User | null
   token: string | null
   isSignedIn: boolean
+  hasServerAccount: boolean
   isLoaded: boolean
   login: (
     email: string,
@@ -135,6 +136,8 @@ const AuthProviderInner: React.FC<{ children: React.ReactNode }> = ({
     user,
     token,
     isSignedIn: !!user,
+    hasServerAccount:
+      accountsOffered && !!token && !token.startsWith('local_'),
     isLoaded,
     login,
     signup,

@@ -5,12 +5,16 @@ import { ImportDatabase } from './ImportDatabase'
 import { NewDatabase } from './NewDatabase'
 import { PhraseStep } from './PhraseStep'
 import { RestoreDatabase } from './RestoreDatabase'
+import { StartChoices } from './StartChoices'
 import { SyncStep } from './SyncStep'
 
 export const SetupPages = () => {
   const { localDatabase } = useDb()
   return (
     <Switch>
+      <Route path="/start">
+        <StartChoices />
+      </Route>
       <Route path="/start/new" component={NewDatabase} />
       <Route path="/start/restore" component={RestoreDatabase} />
       <Route path="/start/import" component={ImportDatabase} />

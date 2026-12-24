@@ -10,12 +10,13 @@ import {
   shortestPassword
 } from '@/lib/local-db/localUser'
 import { defaultRelay } from '@/lib/local-db/sync'
+import { useNewDatabaseName } from '@/lib/local-db/useDatabaseNames'
 import { ServerChoice } from './ServerChoice'
 import { SetupScreen } from './SetupScreen'
 import { useStoreAndOpen } from './useStoreAndOpen'
 
 export const NewDatabase = () => {
-  const [name, setName] = useState('firma')
+  const [name, setName] = useNewDatabaseName()
   const [password, setPassword] = useState('')
   const [passwordAgain, setPasswordAgain] = useState('')
   const [relay, setRelay] = useState(defaultRelay)
@@ -77,10 +78,10 @@ export const NewDatabase = () => {
         )}
         <ServerChoice address={relay} onChange={setRelay} />
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={isStoring}>
+          <Button type="submit" disabled={isStoring || !name}>
             {isStoring ? 'Vytvářím...' : 'Vytvořit databázi'}
           </Button>
-          {!isStoring && <ButtonLink href="/local-dbs">Zpět</ButtonLink>}
+          {!isStoring && <ButtonLink href="/start">Zpět</ButtonLink>}
         </div>
       </form>
     </SetupScreen>

@@ -8,6 +8,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { useUser } from './lib/AuthContext'
 import { accountsOffered, AuthProvider, useAuth } from './lib/AuthContext'
 import { DbProvider, useDb } from './lib/local-db/DbContext'
+import { databaseTitle } from './lib/local-db/localUser'
 
 import { ErrorBoundary } from './ErrorBoundary'
 import { Header } from './components/Header'
@@ -60,7 +61,7 @@ const StartPage = accountPage(LandingPage)
 
 function AppContent() {
   const { isLoaded } = useUser()
-  const { isSignedIn } = useAuth()
+  const { isSignedIn, hasServerAccount } = useAuth()
   const { localDatabase } = useDb()
 
   if (!isLoaded) {
@@ -88,8 +89,8 @@ function AppContent() {
                   />
                   <Route path="/login" component={accountPage(LoginPage)} />
                   <Route path="/local-dbs" component={LocalDbManagementPage} />
-                  {!accountsOffered && (
-                    <Route path="/start/*" component={SetupPages} />
+                  {!hasServerAccount && (
+                    <Route path="/start/*?" component={SetupPages} />
                   )}
                   <Route path="/signup" component={accountPage(SignupPage)} />
                   <Route
@@ -135,7 +136,7 @@ function AppWithLocalDb() {
     return (
       <Alert className="m-4 w-auto">
         <AlertTitle>
-          Lokální databázi {activeDbName} se nepodařilo otevřít
+          Lokální databázi {databaseTitle(activeDbName)} se nepodařilo otevřít
         </AlertTitle>
         <AlertDescription>
           <p>{error ?? 'Chybí údaje uživatele.'}</p>

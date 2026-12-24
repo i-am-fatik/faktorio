@@ -30,6 +30,7 @@ import {
   openMigratedDatabase,
   readDatabaseFile
 } from './initSql'
+import { databaseTitle } from './localUser'
 import { openProjection } from './projection'
 import {
   forgetPhraseSaved,
@@ -224,7 +225,7 @@ const openOrCarryOver = async (name: string, oldUserId: string) => {
   }
   const oldFile = await readDatabaseFile(name)
   if (!oldFile) {
-    throw new Error(`Databáze '${name}' v tomto zařízení není.`)
+    throw new Error(`Databáze '${databaseTitle(name)}' v tomto zařízení není.`)
   }
   return carryOverFile(name, oldFile, oldUserId)
 }
@@ -295,7 +296,7 @@ export const listDatabases = () => onceEvoluAnswers(readNames)
 
 const refuseUsedName = async (name: string) => {
   if ((await readNames()).includes(name)) {
-    throw new Error(`Databáze '${name}' již existuje.`)
+    throw new Error(`Databáze '${databaseTitle(name)}' již existuje.`)
   }
 }
 
@@ -344,7 +345,9 @@ export const addSharedDatabase = (
     const { loadOwners } = await getEvolu()
     const known = (await loadOwners()).find(({ id }) => id === ownerId)
     if (known) {
-      throw new Error(`Tuto databázi už zde máte pod názvem '${known.name}'.`)
+      throw new Error(
+        `Tuto databázi už zde máte pod názvem '${databaseTitle(known.name!)}'.`
+      )
     }
     rememberRelay(ownerId, relay)
     rememberSharing(ownerId)

@@ -24,6 +24,7 @@ import { ThemeToggle } from './ThemeToggle'
 import { useState } from 'react'
 import { useLocation } from 'wouter'
 import { useDb } from '../lib/local-db/DbContext'
+import { databaseTitle } from '../lib/local-db/localUser'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -94,7 +95,7 @@ export const Header = () => {
               disabled
             >
               <Database className="mr-2 h-4 w-4" />
-              <span className="font-mono text-sm">{activeDbName}</span>
+              <span className="font-mono text-sm">{databaseTitle(activeDbName)}</span>
             </DropdownMenuItem>
           </>
         ) : (
@@ -263,7 +264,7 @@ export const Header = () => {
                   {isLocalUser && activeDbName && (
                     <div className="inline-flex h-9 items-center justify-start rounded-md bg-info-muted px-4 text-sm font-medium text-info-fg">
                       <Database className="mr-2 h-4 w-4" />
-                      <span className="font-mono">{activeDbName}</span>
+                      <span className="font-mono">{databaseTitle(activeDbName)}</span>
                     </div>
                   )}
                 </SheetContent>

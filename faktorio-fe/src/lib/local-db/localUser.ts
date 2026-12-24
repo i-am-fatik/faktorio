@@ -51,3 +51,14 @@ export const findNameProblem = (name: string) => {
     ? undefined
     : 'Název databáze může obsahovat pouze písmena, číslice, podtržítka a pomlčky.'
 }
+
+export const databaseTitle = (fileName: string) =>
+  fileName.replace(/\.sqlite$/, '')
+
+export const findFreeName = (fileNames: string[]) => {
+  let name = 'firma'
+  for (let number = 2; fileNames.includes(`${name}.sqlite`); number++) {
+    name = `firma-${number}`
+  }
+  return name
+}

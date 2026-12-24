@@ -8,7 +8,7 @@ import {
   userNotLoaded
 } from '@/lib/local-db/localUser'
 
-export const useStoreAndOpen = (nextPage: string) => {
+export const useStoreAndOpen = (nextPage: string, { replace = true } = {}) => {
   const { localUser, setLocalUser, setActiveDatabase } = useDb()
   const [, navigate] = useLocation()
   const [isStoring, setIsStoring] = useState(false)
@@ -16,7 +16,7 @@ export const useStoreAndOpen = (nextPage: string) => {
 
   const storeAndOpen = async (
     fileName: string,
-    store: (user: UserSelectType) => Promise<void>
+    store?: (user: UserSelectType) => Promise<void>
   ) => {
     if (localUser === undefined) {
       setProblem(userNotLoaded)
@@ -26,13 +26,15 @@ export const useStoreAndOpen = (nextPage: string) => {
     setProblem(undefined)
     setIsStoring(true)
     try {
-      await store(user)
+      await store?.(user)
       setLocalUser(user)
       const isOpen = await setActiveDatabase(fileName, user)
       if (isOpen) {
         storeLocalAuthToken(user)
       }
-      navigate(isOpen ? nextPage : '/local-dbs', { replace: true })
+      navigate(isOpen ? nextPage : '/local-dbs', {
+        replace: replace || !isOpen
+      })
     } catch (error) {
       console.error(error)
       setProblem((error as Error).message)
