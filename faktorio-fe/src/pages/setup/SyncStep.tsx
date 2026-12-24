@@ -21,7 +21,7 @@ const outcomes = {
   },
   NoRelays: {
     title: 'Synchronizace je vypnutá',
-    problem: 'Zapnete ji ve správě lokálních databází.'
+    problem: 'Zapnete ji na stránce Lokální databáze.'
   },
   Disconnected: {
     title: 'Server neodpovídá',

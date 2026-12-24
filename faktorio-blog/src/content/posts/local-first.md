@@ -49,8 +49,8 @@ Používání této funkce je jednoduché:
 
 1. Přejděte na stránku "Lokální databáze"
 2. Vytvořte novou databázi (např. "moje_faktury")
-3. Vyplňte své údaje
-4. Aktivujte databázi kliknutím na "Načíst"
+3. Uložte si obnovovací frázi
+4. Vyplňte své fakturační údaje
 
 Po aktivaci databáze se aplikace automaticky přepne do local-first režimu a můžete začít používat všechny funkce Faktoria (vytváření faktur, správa kontaktů, atd.) - vše lokálně ve vašem prohlížeči.
 

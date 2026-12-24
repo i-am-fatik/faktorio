@@ -88,7 +88,7 @@ export const Header = () => {
               onClick={() => navigate('/local-dbs')}
             >
               <Database className="mr-2 h-4 w-4" />
-              <span>Správa lokálních databází</span>
+              <span>Lokální databáze</span>
             </DropdownMenuItem>
             <DropdownMenuItem
               className="cursor-default hover:bg-surface-subtle !opacity-100"

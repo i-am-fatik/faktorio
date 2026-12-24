@@ -28,7 +28,7 @@ export const RecoveryPhrase = ({
 
   return (
     <div className="space-y-2 p-4 bg-surface-subtle rounded-lg border">
-      <h3 className="text-xl">Obnovovací fráze</h3>
+      <h2 className="text-xl">Obnovovací fráze</h2>
       {!isPhraseSaved && (
         <p className="font-bold">
           Uložte si ji teď, nejlépe do správce hesel.{' '}

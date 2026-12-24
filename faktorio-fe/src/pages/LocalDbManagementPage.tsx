@@ -1,295 +1,77 @@
-import { Fragment, useState, useEffect, useCallback } from 'react'
-import { listDatabases } from '../lib/local-db/localDatabases'
-import { useDb } from '../lib/local-db/DbContext'
-import {
-  defaultUser,
-  storeLocalAuthToken,
-  userNotLoaded
-} from '../lib/local-db/localUser'
-import { DatabaseMenu } from '../components/DatabaseMenu'
-import { RecoveryPhrase } from '../components/RecoveryPhrase'
-import { SyncSettings } from '../components/SyncSettings'
-import { accountsOffered, useAuth } from '../lib/AuthContext'
+import { useEffect, useState } from 'react'
+import { DatabaseMenu } from '@/components/DatabaseMenu'
+import { RecoveryPhrase } from '@/components/RecoveryPhrase'
+import { SyncSettings } from '@/components/SyncSettings'
+import { Button } from '@/components/ui/button'
+import { ButtonLink } from '@/components/ui/link'
+import { useAuth } from '@/lib/AuthContext'
+import { useDb } from '@/lib/local-db/DbContext'
+import { databaseTitle } from '@/lib/local-db/localUser'
+import { useDatabaseNames } from '@/lib/local-db/useDatabaseNames'
+import { SetupScreen } from './setup/SetupScreen'
 import { StartChoices } from './setup/StartChoices'
-import { Input } from '../components/ui/input'
-import { Label } from '../components/ui/label'
-import { Button } from '../components/ui/button'
-import { ButtonLink } from '../components/ui/link'
-import { Database, LogOut } from 'lucide-react'
+import { useStoreAndOpen } from './setup/useStoreAndOpen'
 
 export function LocalDbManagementPage() {
-  const [dbFiles, setDbFiles] = useState<string[]>()
-  const [loading, setLoading] = useState(false)
-  const [success, setSuccess] = useState<string | null>(null)
-  const [isDeactivating, setIsDeactivating] = useState(false)
-
-  // User form state
-  const [userFullName, setUserFullName] = useState('')
-  const [userEmail, setUserEmail] = useState('')
-  const [isSavingUser, setIsSavingUser] = useState(false)
-
   const {
     activeDbName,
     localDatabase,
-    setActiveDatabase,
     clearActiveDatabase,
-    isLoading: isDbLoading,
-    error: openingError,
-    forgetError,
-    localUser,
-    setLocalUser
+    error,
+    forgetError
   } = useDb()
-  const [error, setError] = useState(openingError)
+  const { hasServerAccount, logout } = useAuth()
+  const { names, problem: listProblem, reload } = useDatabaseNames()
+  const {
+    problem: userProblem,
+    setProblem,
+    storeAndOpen
+  } = useStoreAndOpen('/invoices', {
+    replace: false
+  })
+  const [openingError, setOpeningError] = useState(error)
   useEffect(forgetError, [forgetError])
-  const { token, logout } = useAuth()
-  const isLocalUser = token?.startsWith('local_')
+  const problem = userProblem ?? openingError ?? listProblem
 
-  // Initialize default user if none exists
-  useEffect(() => {
-    console.log('localUser', localUser)
-    if (localUser === null) {
-      setLocalUser(defaultUser)
-      setUserFullName(defaultUser.name)
-      setUserEmail(defaultUser.email)
-    } else if (localUser) {
-      setUserFullName(localUser.name)
-      setUserEmail(localUser.email)
-    }
-  }, [localUser, setLocalUser])
-
-  const loadFiles = useCallback(async () => {
-    setLoading(true)
-    try {
-      setDbFiles(await listDatabases())
-    } catch (err: any) {
-      console.error('Error loading database files:', err)
-      setError(`Seznam databází se nepodařilo načíst: ${err.message}`)
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    loadFiles()
-  }, [loadFiles])
-
-  // Auto-hide success messages after 5 seconds
-  useEffect(() => {
-    if (success) {
-      const timer = setTimeout(() => setSuccess(null), 5000)
-      return () => clearTimeout(timer)
-    }
-  }, [success])
-
-  const handleLoadDb = async (filename: string) => {
-    setError(null)
-    setSuccess(null)
-
-    if (localUser === undefined) {
-      setError(userNotLoaded)
-      return
-    }
-    // Check if user details are set before allowing database activation
-    if (!localUser) {
-      setError('Před načtením databáze musíte nastavit uživatelské údaje.')
-      return
-    }
-
-    try {
-      const result = await setActiveDatabase(filename)
-      if (result) {
-        // If we have local user info, set up auth token
-
-        storeLocalAuthToken(localUser)
-
-        setSuccess(
-          `Databáze '${filename}' byla úspěšně načtena a nastavena jako aktivní.`
-        )
-      } else {
-        setError(`Nepodařilo se načíst databázi '${filename}'.`)
-      }
-    } catch (err: any) {
-      console.error('Error loading database:', err)
-      setError(`Chyba při načítání databáze: ${err.message || 'Neznámá chyba'}`)
-    }
+  const showRemaining = () => {
+    setOpeningError(null)
+    setProblem(undefined)
+    return reload()
+  }
+  const close = () => {
+    clearActiveDatabase()
+    logout()
   }
 
-  const handleDeactivateDb = async () => {
-    if (!activeDbName) return
-
-    setError(null)
-    setSuccess(null)
-    setIsDeactivating(true)
-
-    try {
-      // Clear the active database in DbContext
-      clearActiveDatabase()
-
-      logout()
-
-      setSuccess(`Databáze '${activeDbName}' byla deaktivována.`)
-    } catch (err: any) {
-      console.error('Error deactivating database:', err)
-      setError(
-        `Chyba při deaktivaci databáze: ${err.message || 'Neznámá chyba'}`
-      )
-    } finally {
-      setIsDeactivating(false)
-    }
-  }
-
-  const handleSaveUser = () => {
-    if (localUser === undefined) {
-      setError(userNotLoaded)
-      return
-    }
-    if (!userFullName.trim()) {
-      setError('Jméno je povinný údaj.')
-      return
-    }
-
-    setIsSavingUser(true)
-    setError(null)
-    try {
-      // Create and save the user
-      const userData = {
-        ...(localUser ?? defaultUser),
-        name: userFullName.trim(),
-        email: userEmail.trim()
-      }
-      setLocalUser(userData)
-      setSuccess('Uživatelské údaje byly úspěšně uloženy.')
-      setIsSavingUser(false)
-    } catch (err: any) {
-      console.error('Error saving user:', err)
-      setError(
-        `Nepodařilo se uložit uživatelské údaje: ${err.message || 'Neznámá chyba'}`
-      )
-      setIsSavingUser(false)
-    }
-  }
-
-  const renderUserForm = () => {
-    if (token && !isLocalUser) {
-      return (
-        <div className="bg-warning-subtle border border-warning-line text-warning px-4 py-3 rounded">
-          <p>
-            Jste přihlášeni pomocí standardního účtu. Pro nastavení údajů pro
-            lokální databázi se odhlašte.
-          </p>
-        </div>
-      )
-    }
-
-    return (
-      <div className="space-y-2 p-4 bg-surface-subtle rounded-lg border">
-        <h3 className="text-xl">Nastavení uživatelských údajů</h3>
-        <p className="text-sm text-fg-subtle">
-          Pro používání lokální databáze potřebujete nastavit vaše údaje. Tyto
-          údaje budou použity pouze lokálně.
-        </p>
-
-        <div className="space-y-3">
-          <div>
-            <Label htmlFor="fullName" className="text-sm font-medium">
-              Celé jméno
-            </Label>
-            <Input
-              id="fullName"
-              type="text"
-              value={userFullName}
-              onChange={(e) => setUserFullName(e.target.value)}
-              placeholder="Jan Novák"
-              className="mt-1"
-              disabled={isSavingUser}
-            />
-          </div>
-
-          <div>
-            <Label htmlFor="email" className="text-sm font-medium">
-              E-mail
-            </Label>
-            <Input
-              id="email"
-              type="email"
-              value={userEmail}
-              onChange={(e) => setUserEmail(e.target.value)}
-              placeholder="jan.novak@example.com"
-              className="mt-1"
-              disabled={isSavingUser}
-            />
-          </div>
-
-          <Button
-            onClick={handleSaveUser}
-            disabled={isSavingUser || !userFullName.trim()}
-            className="w-full"
-          >
-            {isSavingUser ? 'Ukládám...' : 'Uložit údaje'}
-          </Button>
-        </div>
-      </div>
-    )
-  }
-
-  const messages = (
-    <>
-      {success && (
-        <div className="bg-success-subtle border border-success-line text-success-strong px-4 py-3 rounded">
-          {success}
-        </div>
-      )}
-
-      {error && (
-        <div className="bg-danger-subtle border border-danger-line text-danger-strong px-4 py-3 rounded">
-          {error}
-        </div>
-      )}
-    </>
-  )
-
-  if (!accountsOffered && !dbFiles && !error) {
+  if (!names && !problem) {
     return <p>Načítám seznam...</p>
   }
-  if (!accountsOffered && dbFiles?.length === 0) {
-    return (
-      <>
-        {messages}
-        <StartChoices />
-      </>
-    )
+  if (names?.length === 0 && !hasServerAccount) {
+    return <StartChoices problem={problem} />
   }
 
+  const closedNames = names?.filter((name) => name !== activeDbName) ?? []
+  const isOnlyChoice = !activeDbName && closedNames.length === 1
   return (
-    <div className="space-y-4">
-      <h3 className="text-2xl font-bold">Správa lokálních databází</h3>
-
-      {messages}
-
-      {/* User form always visible when not authenticated or when in local mode */}
-      {(!token || isLocalUser) && !activeDbName && renderUserForm()}
-
-      {activeDbName && (
-        <div className="bg-info-subtle border border-info-line text-info-strong px-4 py-3 rounded flex justify-between items-center">
-          <div>
-            <span className="font-bold">Aktivní databáze:</span>{' '}
-            <span className="font-mono">{activeDbName}</span>
-          </div>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleDeactivateDb}
-            disabled={isDeactivating}
-          >
-            <LogOut className="h-4 w-4 mr-2" />
-            {isDeactivating ? 'Deaktivuji...' : 'Deaktivovat'}
-          </Button>
-        </div>
+    <SetupScreen title="Lokální databáze" problem={problem}>
+      {hasServerAccount && (
+        <p className="bg-warning-subtle border border-warning-line text-warning px-4 py-3 rounded">
+          Jste přihlášeni pomocí standardního účtu. Pro použití lokální databáze
+          se odhlaste.
+        </p>
       )}
 
-      {localDatabase && (
-        <Fragment key={localDatabase.user.id}>
+      {activeDbName && localDatabase && (
+        <>
+          <div className="flex items-center gap-2">
+            <h2 className="min-w-0 grow break-words text-xl">
+              Otevřená databáze: {databaseTitle(activeDbName)}
+            </h2>
+            <Button variant="outline" className="shrink-0" onClick={close}>
+              Zavřít
+            </Button>
+            <DatabaseMenu name={activeDbName} onDeleted={showRemaining} />
+          </div>
           <RecoveryPhrase
             {...localDatabase.recoveryPhrase}
             sync={localDatabase.sync}
@@ -298,52 +80,37 @@ export function LocalDbManagementPage() {
             sync={localDatabase.sync}
             databaseNumber={localDatabase.user.id}
           />
-        </Fragment>
+          {closedNames.length > 0 && (
+            <h2 className="text-xl">Další databáze</h2>
+          )}
+        </>
       )}
 
-      <div className="space-y-2">
-        <h3 className="text-xl">Existující databáze</h3>
-        {loading ? (
-          <p>Načítám seznam...</p>
-        ) : dbFiles?.length === 0 ? (
-          <p>Nebyly nalezeny žádné lokální databáze. Vytvořte nějakou níže.</p>
-        ) : (
-          <ul className="divide-y">
-            {dbFiles?.map((file) => (
-              <li
-                key={file}
-                className="py-2 flex items-center justify-between group"
+      <ul className="list-none divide-y">
+        {closedNames.map((name) => (
+          <li key={name} className="flex items-center gap-2 py-2">
+            <span className="min-w-0 grow break-words">
+              {databaseTitle(name)}
+            </span>
+            {!hasServerAccount && (
+              <Button
+                className="shrink-0"
+                variant={isOnlyChoice ? 'default' : 'outline'}
+                onClick={() => storeAndOpen(name)}
               >
-                <span className="font-mono flex items-center">
-                  <Database className="h-4 w-4 mr-2" />
-                  {file}
-                  {activeDbName === file && (
-                    <span className="ml-2 px-2 py-0.5 bg-info-subtle text-info-strong text-xs rounded-full">
-                      Aktivní
-                    </span>
-                  )}
-                </span>
-                <div className="space-x-2">
-                  <Button
-                    onClick={() => handleLoadDb(file)}
-                    disabled={isDbLoading || activeDbName === file}
-                    variant="default"
-                    size="sm"
-                  >
-                    {isDbLoading && activeDbName !== file
-                      ? 'Načítám...'
-                      : 'Načíst'}
-                  </Button>
-                  <DatabaseMenu name={file} onDeleted={loadFiles} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <ButtonLink href="/start" variant="outline">
-        Přidat databázi
-      </ButtonLink>
-    </div>
+                Otevřít
+              </Button>
+            )}
+            <DatabaseMenu name={name} onDeleted={showRemaining} />
+          </li>
+        ))}
+      </ul>
+
+      {!hasServerAccount && (
+        <ButtonLink href="/start" variant="outline">
+          Přidat databázi
+        </ButtonLink>
+      )}
+    </SetupScreen>
   )
 }
