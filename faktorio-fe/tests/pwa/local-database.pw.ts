@@ -6,12 +6,14 @@ import {
   client,
   clientWebsite,
   contact,
+  createFirstDatabase,
   createInvoice,
   createOldDatabase,
   defaultSupplyYear,
   exportDatabase,
   description,
   fileName,
+  importFirstDatabase,
   leaveOldDatabase,
   noisePicture,
   openForm,
@@ -19,6 +21,7 @@ import {
   registeredCompany,
   savePrice,
   serveFrontend,
+  startChoice,
   startImport,
   stayOnDevice,
   submitInvoice,
@@ -346,16 +349,13 @@ test('works without a connection', async ({ context, page }) => {
 })
 
 test('imports a file once and forgets a deleted database', async ({ page }) => {
-  await page.goto(`${origin}/local-dbs`)
   const content = await createOldDatabase()
-  await startImport(page, 'import.sqlite', content)
-  await expect(page.getByText('byla úspěšně importována')).toBeVisible()
-  await page.getByLabel('Importovat databázi (.sqlite)').setInputFiles([])
+  await importFirstDatabase(page, 'import.sqlite', content)
+  await page.waitForURL(`${origin}/start/phrase`)
+  await page.goto(`${origin}/local-dbs`)
   await startImport(page, 'import.sqlite', content)
   await expect(page.getByText("'import.sqlite' již existuje")).toBeVisible()
 
-  await page.getByRole('button', { name: 'Načíst' }).click()
-  await expect(page.getByText('Aktivní databáze:')).toBeVisible()
   await page.goto(`${origin}/contacts`)
   await expect(page.getByText(client).first()).toBeVisible()
 
@@ -368,10 +368,10 @@ test('imports a file once and forgets a deleted database', async ({ page }) => {
   expect(await readPhraseKeys()).toHaveLength(1)
   page.on('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Smazat' }).click()
-  await expect(page.getByText('Nebyly nalezeny žádné')).toBeVisible()
+  await expect(startChoice(page)).toBeVisible()
   expect(await readPhraseKeys()).toEqual([])
   await page.goto(`${origin}/local-dbs`)
-  await expect(page.getByText('Nebyly nalezeny žádné')).toBeVisible()
+  await expect(startChoice(page)).toBeVisible()
 })
 
 test('lets the user decide between two versions of an invoice', async ({
@@ -460,10 +460,10 @@ test('leaves a local database that was deleted in another tab', async ({
   await deleteDatabase(other)
 
   for (const tab of [page, other]) {
-    await expect(tab.getByText('Nebyly nalezeny žádné')).toBeVisible()
+    await expect(startChoice(tab)).toBeVisible()
   }
   await page.reload()
-  await expect(page.getByText('Nebyly nalezeny žádné')).toBeVisible()
+  await expect(startChoice(page)).toBeVisible()
 })
 
 const readUser = (page: Page) =>
@@ -777,7 +777,7 @@ test('imports a file once when another version was open at the first try', async
   await expect(
     newer.getByText(`Seznam databází se nepodařilo načíst: ${otherVersion}`)
   ).toBeVisible({ timeout: 15_000 })
-  await expect(newer.getByText('Nebyly nalezeny žádné')).toBeHidden()
+  await expect(startChoice(newer)).toBeHidden()
 
   const content = await createOldDatabaseWithInvoices(1500)
   await startImport(newer, 'import.sqlite', content)
@@ -833,9 +833,7 @@ test('asks to save the phrase of a new database until the user confirms it', asy
       document.title = text
     }
   })
-  await page.goto(`${origin}/local-dbs`)
-  await expect(page.getByLabel('Celé jméno')).toHaveValue('uzivatel')
-  await startCreatingDatabase(page, 'prvni')
+  await createFirstDatabase(page, 'prvni')
   const phrase = page.getByTestId('recovery-phrase')
   await expect(phrase).toHaveText(/^([a-z]+ ){23}[a-z]+$/)
   const words = await phrase.innerText()
@@ -918,41 +916,31 @@ test('keeps an import while a slower tab imports another file', async ({
   const other = await context.newPage()
   const otherDevTools = await context.newCDPSession(other)
   await otherDevTools.send('Emulation.setCPUThrottlingRate', { rate: 4 })
-  for (const tab of [page, other]) {
-    await tab.goto(`${origin}/local-dbs`)
-    await expect(tab.getByText('Nebyly nalezeny žádné')).toBeVisible()
-  }
-  await startImport(
+  await importFirstDatabase(
     page,
     'import.sqlite',
     await createOldDatabaseWithInvoices(300)
   )
   await waitForImportedRecords(page)
-  await startImport(other, 'druha.sqlite', await createOldDatabase())
+  await importFirstDatabase(other, 'druha.sqlite', await createOldDatabase())
   for (const tab of [page, other]) {
-    await expect(tab.getByText('byla úspěšně importována')).toBeVisible({
-      timeout: 30_000
-    })
+    await tab.waitForURL(`${origin}/start/phrase`)
   }
 
-  await page.reload()
-  await expect(page.getByText('import.sqlite')).toBeVisible()
-  await expect(page.getByText('druha.sqlite')).toBeVisible()
+  await page.goto(`${origin}/local-dbs`)
+  await expect(page.getByText('import.sqlite').first()).toBeVisible()
+  await expect(page.getByText('druha.sqlite').first()).toBeVisible()
 })
 
 test('imports a file again after an interrupted import', async ({ page }) => {
   const content = await createOldDatabaseWithInvoices(1500)
-  await page.goto(`${origin}/local-dbs`)
-  await expect(page.getByText('Nebyly nalezeny žádné')).toBeVisible()
-  await startImport(page, 'import.sqlite', content)
+  await importFirstDatabase(page, 'import.sqlite', content)
   await waitForImportedRecords(page)
-  await page.reload()
-  await expect(page.getByText('Nebyly nalezeny žádné')).toBeVisible()
+  await page.goto(`${origin}/local-dbs`)
+  await expect(startChoice(page)).toBeVisible()
 
-  await startImport(page, 'import.sqlite', content)
-  await expect(page.getByText('byla úspěšně importována')).toBeVisible({
-    timeout: 30_000
-  })
+  await importFirstDatabase(page, 'import.sqlite', content)
+  await page.waitForURL(`${origin}/start/phrase`)
   const exported = await exportDatabase(page)
   expect(exported.exec('SELECT count(*) FROM invoice')[0].values).toEqual([
     [1500]
@@ -1074,7 +1062,7 @@ test('leads to the local databases instead of accounts on a server', async ({
     '/reset-password'
   ]) {
     await page.goto(`${origin}${address}`)
-    await expect(page.getByPlaceholder('Zadejte název databáze')).toBeVisible()
+    await expect(startChoice(page)).toBeVisible()
     await expect(page).toHaveURL(`${origin}/local-dbs`)
     await expect(accountLinks).toHaveCount(0)
   }
@@ -1204,10 +1192,10 @@ test('leaves a local database deleted while it opens', async ({
   await deleteDatabase(other)
   await expect(
     page
-      .getByText('Nebyly nalezeny žádné')
+      .getByRole('link', { name: 'Začít nově' })
       .or(page.getByText(`'${fileName}' v tomto zařízení není`))
   ).toBeVisible({ timeout: 30_000 })
-  await expect(other.getByText('Nebyly nalezeny žádné')).toBeVisible()
+  await expect(startChoice(other)).toBeVisible()
 })
 
 const accountNumber = (tab: Page) => tab.getByPlaceholder('123456789/0100')

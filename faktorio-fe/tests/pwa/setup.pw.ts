@@ -12,12 +12,17 @@ import {
 import {
   contact,
   createFirstDatabase,
+  createOldDatabase,
   defaultServerPort,
+  fileName,
   fillNewDatabase,
   fillRestore,
+  importFirstDatabase,
+  leaveOldDatabase,
   origin,
   registeredCompany,
   serveFrontend,
+  startChoice,
   stayOnDevice
 } from './localDatabasePages'
 
@@ -50,6 +55,40 @@ test.beforeAll(async () => {
 })
 test.describe.configure({ timeout: 60_000 })
 test.afterAll(() => server.close())
+
+const expectChoices = async (page: Page) => {
+  for (const name of [
+    'Začít nově',
+    'Mám obnovovací frázi',
+    'Mám soubor .sqlite'
+  ]) {
+    await expect(page.getByRole('link', { name, exact: true })).toBeVisible()
+  }
+  await expect(page.locator('input, textarea')).toHaveCount(0)
+}
+
+test('offers three choices on a device without a database', async ({
+  browser
+}) => {
+  const page = await openDevice(browser)
+  await page.goto(origin)
+  for (const [choice, field] of [
+    ['Začít nově', 'Název databáze'],
+    ['Mám obnovovací frázi', 'Obnovovací fráze'],
+    ['Mám soubor .sqlite', 'Exportovaná databáze (.sqlite)']
+  ]) {
+    await expectChoices(page)
+    await page.getByRole('link', { name: choice }).click()
+    await expect(page.getByLabel(field)).toBeVisible()
+    await page.getByRole('link', { name: 'Zpět' }).click()
+  }
+  await expectChoices(page)
+
+  await leaveOldDatabase(page, await createOldDatabase())
+  await page.goto(`${origin}/local-dbs`)
+  await expect(page.getByText(`Aktivní databáze: ${fileName}`)).toBeVisible()
+  await expect(startChoice(page)).toBeHidden()
+})
 
 test('syncs a new database through the server the user entered', async ({
   browser
@@ -166,9 +205,10 @@ test('offers the full form when ARES does not answer', async ({ browser }) => {
 
 test('leads away from a step that needs a database', async ({ browser }) => {
   const page = await openDevice(browser)
-  for (const step of ['phrase', 'details']) {
+  for (const step of ['phrase', 'details', 'sync']) {
     await page.goto(`${origin}/start/${step}`)
     await expect(page).toHaveURL(`${origin}/local-dbs`)
+    await expectChoices(page)
   }
 })
 
@@ -296,4 +336,24 @@ test('keeps records that arrive before the entry is corrected', async ({
   await other.close()
   await correct.click()
   await expectRestored(page)
+})
+
+test('opens an imported file and asks to save its phrase', async ({
+  browser
+}) => {
+  const page = await openDevice(browser)
+  await importFirstDatabase(page, 'poskozena.sqlite', [1, 2, 3])
+  await expect(page.getByText('Soubor se nepodařilo importovat')).toBeVisible()
+  await page.goto(`${origin}/local-dbs`)
+  await expectChoices(page)
+
+  await importFirstDatabase(
+    page,
+    'zaloha.sqlite',
+    await createOldDatabase(['2026-001'])
+  )
+  await expect(page.getByText('Databáze se nesynchronizuje')).toBeVisible()
+  await button(page, 'Frázi mám uloženou').click()
+  await expect(page).toHaveURL(`${origin}/invoices`)
+  await expect(page.getByRole('link', { name: '2026-001' })).toBeVisible()
 })

@@ -1,6 +1,7 @@
 import { Redirect, Route, Switch } from 'wouter'
 import { useDb } from '@/lib/local-db/DbContext'
 import { BillingDetails } from './BillingDetails'
+import { ImportDatabase } from './ImportDatabase'
 import { NewDatabase } from './NewDatabase'
 import { PhraseStep } from './PhraseStep'
 import { RestoreDatabase } from './RestoreDatabase'
@@ -12,6 +13,7 @@ export const SetupPages = () => {
     <Switch>
       <Route path="/start/new" component={NewDatabase} />
       <Route path="/start/restore" component={RestoreDatabase} />
+      <Route path="/start/import" component={ImportDatabase} />
       {localDatabase && (
         <Route path="/start/phrase">
           <PhraseStep {...localDatabase} />

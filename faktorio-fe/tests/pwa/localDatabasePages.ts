@@ -239,6 +239,23 @@ export const startImport = (page: Page, name: string, content: number[]) =>
     buffer: Buffer.from(content)
   })
 
+export const importFirstDatabase = async (
+  page: Page,
+  name: string,
+  content: number[]
+) => {
+  await page.goto(`${origin}/start/import`)
+  await page.getByLabel('Exportovaná databáze (.sqlite)').setInputFiles({
+    name,
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from(content)
+  })
+  await page.getByRole('button', { name: 'Importovat' }).click()
+}
+
+export const startChoice = (page: Page) =>
+  page.getByRole('link', { name: 'Začít nově' })
+
 export const exportDatabase = async (page: Page) => {
   await page.goto(`${origin}/local-dbs`)
   const [download] = await Promise.all([

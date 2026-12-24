@@ -19,7 +19,8 @@ import {
 import { AddSharedDatabase } from '../components/AddSharedDatabase'
 import { RecoveryPhrase } from '../components/RecoveryPhrase'
 import { SyncSettings } from '../components/SyncSettings'
-import { useAuth } from '../lib/AuthContext'
+import { accountsOffered, useAuth } from '../lib/AuthContext'
+import { StartChoices } from './setup/StartChoices'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { Button } from '../components/ui/button'
@@ -371,10 +372,8 @@ export function LocalDbManagementPage() {
     )
   }
 
-  return (
-    <div className="space-y-4">
-      <h3 className="text-2xl font-bold">Správa lokálních databází</h3>
-
+  const messages = (
+    <>
       {success && (
         <div className="bg-success-subtle border border-success-line text-success-strong px-4 py-3 rounded">
           {success}
@@ -386,6 +385,27 @@ export function LocalDbManagementPage() {
           {error}
         </div>
       )}
+    </>
+  )
+
+  if (!accountsOffered && !dbFiles && !error) {
+    return <p>Načítám seznam...</p>
+  }
+  if (!accountsOffered && dbFiles?.length === 0) {
+    return (
+      <>
+        {messages}
+        <StartChoices />
+      </>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <h3 className="text-2xl font-bold">Správa lokálních databází</h3>
+
+      {messages}
+
       {/* User form always visible when not authenticated or when in local mode */}
       {(!token || isLocalUser) && !activeDbName && renderUserForm()}
 
