@@ -46,6 +46,9 @@ const SignedInRoutes = lazy(() =>
 const LocalDbManagementPage = lazy(() =>
   import('./pages/LocalDbManagementPage').then((m) => ({ default: m.LocalDbManagementPage }))
 )
+const SetupPages = lazy(() =>
+  import('./pages/setup/SetupPages').then((m) => ({ default: m.SetupPages }))
+)
 const SharedInvoicePage = lazy(() =>
   import('@/pages/SharedInvoicePage').then((m) => ({ default: m.SharedInvoicePage }))
 )
@@ -85,6 +88,9 @@ function AppContent() {
                   />
                   <Route path="/login" component={accountPage(LoginPage)} />
                   <Route path="/local-dbs" component={LocalDbManagementPage} />
+                  {!accountsOffered && (
+                    <Route path="/start/*" component={SetupPages} />
+                  )}
                   <Route path="/signup" component={accountPage(SignupPage)} />
                   <Route
                     path="/request-password-reset"

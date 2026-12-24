@@ -23,7 +23,7 @@ interface DbContextType {
   isLoading: boolean
   error: string | null
   forgetError: () => void
-  setActiveDatabase: (dbName: string) => Promise<boolean>
+  setActiveDatabase: (dbName: string, user?: UserSelectType) => Promise<boolean>
   clearActiveDatabase: () => void
   leaveDatabase: (dbName: string) => void
   setLocalUser: (user: UserSelectType) => void
@@ -142,8 +142,11 @@ export function DbProvider({ children }: DbProviderProps) {
   const forgetError = useCallback(() => setError(null), [])
 
   // Set active database
-  const setActiveDatabase = async (dbName: string): Promise<boolean> => {
-    return localUser ? loadDatabase(dbName, localUser) : false
+  const setActiveDatabase = async (
+    dbName: string,
+    user = localUser
+  ): Promise<boolean> => {
+    return user ? loadDatabase(dbName, user) : false
   }
 
   // Clear active database

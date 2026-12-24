@@ -164,6 +164,30 @@ export const submitInvoice = async (page: Page, number: string) => {
   await page.getByRole('button', { name: 'Vytvořit fakturu' }).click()
 }
 
+export const fillNewDatabase = async (
+  page: Page,
+  name: string,
+  password = '',
+  passwordAgain = password
+) => {
+  await page.getByLabel('Název databáze').fill(name)
+  await page.getByLabel('Heslo k frázi (nepovinné)').fill(password)
+  if (password) {
+    await page.getByLabel('Heslo k frázi znovu').fill(passwordAgain)
+  }
+  await page.getByRole('button', { name: 'Vytvořit databázi' }).click()
+}
+
+export const createFirstDatabase = async (
+  page: Page,
+  name: string,
+  password = ''
+) => {
+  await page.goto(`${origin}/start/new`)
+  await fillNewDatabase(page, name, password)
+  await expect(page.getByText(`Aktivní databáze: ${name}.sqlite`)).toBeVisible()
+}
+
 export const startImport = (page: Page, name: string, content: number[]) =>
   page.getByLabel('Importovat databázi (.sqlite)').setInputFiles({
     name,

@@ -313,13 +313,17 @@ const storeNamedOwner = async (
   return nameOwner(secret, ownerName)
 }
 
-export const createDatabase = (name: string, password: string) =>
+export const createDatabase = (
+  name: string,
+  password: string,
+  relay = defaultRelay
+) =>
   inOneTabAtATime(async () => {
     await refuseUsedName(name)
     const { createSecret } = await getEvolu()
     const phrase = ownerSecretToMnemonic(createSecret())
     const secret = await phraseToOwnerSecret(phrase, password)
-    rememberRelay(ownerSecretToOwnerId(secret), defaultRelay)
+    rememberRelay(ownerSecretToOwnerId(secret), relay)
     await storeNamedOwner(secret, name, password ? phrase : undefined)
   })
 
