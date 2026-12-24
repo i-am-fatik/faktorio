@@ -734,13 +734,13 @@ test('checks the invoices before the tax XML and the bulk download', async ({
   browser
 }) => {
   const { first, second, gate, downloads } = await openSharingDevices(browser)
-  await createInvoice(first, '2026-001')
+  await createInvoice(first, `${defaultSupplyYear}-001`)
   await second.goto(`${origin}/invoices`)
-  await expect(invoice(second, '2026-001')).toBeVisible()
+  await expect(invoice(second, `${defaultSupplyYear}-001`)).toBeVisible()
   await openExportOfLastMonth(first)
-  await expect(invoice(first, '2026-001')).toBeVisible()
+  await expect(invoice(first, `${defaultSupplyYear}-001`)).toBeVisible()
   gate.hold()
-  await createInvoice(second, '2026-002')
+  await createInvoice(second, `${defaultSupplyYear}-002`)
   await saveTaxNumber(second, 'CZ87654321')
   const taxReturn = download(first, 'XML Daňové přiznání')
   await expect(button(first, 'XML Daňové přiznání')).toBeDisabled()
@@ -749,8 +749,10 @@ test('checks the invoices before the tax XML and the bulk download', async ({
   expect(await taxReturn).toContain('dic="87654321"')
 
   gate.hold()
-  await syncChange(second, () => createInvoice(second, '2026-003'))
-  await createInvoice(first, '2026-003')
+  await syncChange(second, () =>
+    createInvoice(second, `${defaultSupplyYear}-003`)
+  )
+  await createInvoice(first, `${defaultSupplyYear}-003`)
   await first.goto(`${origin}/invoices`)
   await downloadAll(first, 'CSV')
   await expect(button(first, 'Generuji...')).toBeDisabled()
@@ -762,8 +764,10 @@ test('checks the invoices before the tax XML and the bulk download', async ({
   await button(first, 'XML Kontrolní hlášení').click()
   await expect(stopped).toBeVisible()
   expect(downloads).toHaveLength(1)
-  await button(first, 'Přečíslovat na 2026-004').first().click()
-  await expect(button(first, 'Přečíslovat na 2026-004')).toHaveCount(0)
+  await button(first, `Přečíslovat na ${defaultSupplyYear}-004`).first().click()
+  await expect(
+    button(first, `Přečíslovat na ${defaultSupplyYear}-004`)
+  ).toHaveCount(0)
   await download(first, 'XML Kontrolní hlášení')
 
   await first.goto(`${origin}/invoices`)
@@ -773,7 +777,7 @@ test('checks the invoices before the tax XML and the bulk download', async ({
   ])
   const content = await readFile(await archive.path(), 'latin1')
   for (const number of ['001', '002', '003', '004']) {
-    expect(content).toContain(`jan_novak-2026-${number}.pdf`)
+    expect(content).toContain(`jan_novak-${defaultSupplyYear}-${number}.pdf`)
   }
 
   await openExportOfLastMonth(first)
