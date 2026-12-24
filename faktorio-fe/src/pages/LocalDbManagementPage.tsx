@@ -129,7 +129,7 @@ export function LocalDbManagementPage() {
     const trimmedName = name.trim()
     if (!trimmedName) {
       setError('Název databáze nemůže být prázdný.')
-      return false
+      return
     }
 
     // Basic validation for filename characters (optional but good practice)
@@ -137,7 +137,7 @@ export function LocalDbManagementPage() {
       setError(
         'Název databáze může obsahovat pouze písmena, číslice, podtržítka a pomlčky.'
       )
-      return false
+      return
     }
 
     const filename = `${trimmedName}.sqlite`
@@ -145,12 +145,12 @@ export function LocalDbManagementPage() {
     // Check if file already exists in the tracked list
     if (dbFiles?.includes(filename)) {
       setError(`Databáze '${filename}' již existuje.`)
-      return false
+      return
     }
 
     if (localUser === undefined) {
       setError(userNotLoaded)
-      return false
+      return
     }
 
     setIsCreating(true)
@@ -160,13 +160,11 @@ export function LocalDbManagementPage() {
       await create(filename)
       await loadFiles()
       await handleLoadDb(filename)
-      return true
     } catch (err: any) {
       console.error('Error creating database:', err)
       setError(
         `Nepodařilo se vytvořit databázi: ${err.message || 'Neznámá chyba'}`
       )
-      return false
     } finally {
       setIsCreating(false)
     }
@@ -177,15 +175,9 @@ export function LocalDbManagementPage() {
       setError('Hesla se liší.')
       return
     }
-    if (
-      await createNamedDatabase(newDbName, (filename) =>
-        createDatabase(filename, newDbPassword)
-      )
-    ) {
-      setNewDbName('') // Clear input
-      setNewDbPassword('')
-      setNewDbPasswordAgain('')
-    }
+    await createNamedDatabase(newDbName, (filename) =>
+      createDatabase(filename, newDbPassword)
+    )
   }
 
   const handleLoadDb = async (filename: string) => {

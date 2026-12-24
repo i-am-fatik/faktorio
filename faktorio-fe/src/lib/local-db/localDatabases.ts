@@ -19,6 +19,7 @@ import { drizzle } from 'drizzle-orm/sql-js'
 import * as schema from 'faktorio-db/schema'
 import { compact, uniq } from 'lodash-es'
 import type { Database } from 'sql.js'
+import { downloadBlob } from '../downloadBlob'
 import { readLocalLogo, toStoredLogo } from '../invoiceLogoStorage'
 import { carryOver } from './carryOver'
 import { EvoluFailure, failWithEvolu, waitForAnswer } from './evoluFailure'
@@ -136,12 +137,12 @@ const startEvolu = async () => {
 let started: ReturnType<typeof startEvolu> | undefined
 const getEvolu = () => (started ??= startEvolu())
 
-let isDatabaseOpen = false
+let hasOpenedDatabase = false
 let isRefused = false
 let runningOperations = 0
 
 const releaseRefused = () => {
-  if (isRefused && !isDatabaseOpen && runningOperations === 0) {
+  if (isRefused && !hasOpenedDatabase && runningOperations === 0) {
     startedRun?.run.deps[Symbol.dispose]()
     startedRun = undefined
     started = undefined
@@ -263,7 +264,7 @@ const retryRefused = async <Answer>(operation: () => Promise<Answer>) => {
     } catch (error) {
       const isStorageFailure =
         error instanceof EvoluFailure && error.type === 'UnknownError'
-      if (!isStorageFailure || isDatabaseOpen) {
+      if (!isStorageFailure || hasOpenedDatabase) {
         throw error
       }
       await new Promise((resolve) => setTimeout(resolve, pause))
@@ -276,7 +277,7 @@ export const openLocalDatabase: typeof open = (name, localUser) =>
   retryRefused(() =>
     inOneTabAtATime(async () => {
       const database = await open(name, localUser)
-      isDatabaseOpen = true
+      hasOpenedDatabase = true
       return database
     })
   )
@@ -362,12 +363,7 @@ export const exportDatabase = async (
   const { exportAndClose } = await retryRefused(() =>
     inOneTabAtATime(() => open(name, localUser))
   )
-  const url = URL.createObjectURL(new Blob([exportAndClose() as BlobPart]))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 100)
+  downloadBlob(new Blob([exportAndClose() as BlobPart]), name)
 }
 
 export const deleteDatabase = (name: string) =>

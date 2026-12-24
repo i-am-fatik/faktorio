@@ -58,16 +58,16 @@ export const subscribeToServers = (
   return unsubscribe
 }
 
-const listed = (address: RelayUrl, isDeleted: SqliteBoolean): Change => ({
+const serverChange = (address: RelayUrl, isDeleted: SqliteBoolean): Change => ({
   table: 'sync_server',
   key: address,
   values: { address, isDeleted }
 })
 export const storeServer = (evolu: LocalEvolu, address: RelayUrl) =>
-  storeTogether(evolu, [listed(address, sqliteFalse)])
+  storeTogether(evolu, [serverChange(address, sqliteFalse)])
 
 export const removeStoredServer = (evolu: LocalEvolu, address: RelayUrl) =>
-  storeTogether(evolu, [listed(address, sqliteTrue)])
+  storeTogether(evolu, [serverChange(address, sqliteTrue)])
 
 export const storeMainServer = (evolu: LocalEvolu, address: RelayUrl) =>
   storeTogether(evolu, [

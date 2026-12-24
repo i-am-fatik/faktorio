@@ -4,24 +4,27 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { defaultRelay } from '@/lib/local-db/sync'
 
-const noValues = { name: '', phrase: '', password: '', relay: defaultRelay }
+const initialValues = {
+  name: '',
+  phrase: '',
+  password: '',
+  relay: defaultRelay
+}
 
 export const AddSharedDatabase = ({
   isAdding,
   onAdd
 }: {
   isAdding: boolean
-  onAdd: (values: typeof noValues) => Promise<boolean>
+  onAdd: (values: typeof initialValues) => Promise<void>
 }) => {
-  const [values, setValues] = useState(noValues)
+  const [values, setValues] = useState(initialValues)
 
   const add = async (event: FormEvent) => {
     event.preventDefault()
-    if (await onAdd(values)) {
-      setValues(noValues)
-    }
+    await onAdd(values)
   }
-  const inputProps = (field: keyof typeof noValues) => ({
+  const inputProps = (field: keyof typeof initialValues) => ({
     id: `shared-database-${field}`,
     value: values[field],
     onChange: (event: FormEvent<HTMLInputElement>) =>
