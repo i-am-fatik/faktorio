@@ -51,7 +51,9 @@ const SharedInvoicePage = lazy(() =>
 )
 
 const RedirectToLocalDbs = () => <Redirect to="/local-dbs" replace />
-const StartPage = accountsOffered ? LandingPage : RedirectToLocalDbs
+const accountPage = <Page,>(page: Page) =>
+  accountsOffered ? page : RedirectToLocalDbs
+const StartPage = accountPage(LandingPage)
 
 function AppContent() {
   const { isLoaded } = useUser()
@@ -81,22 +83,16 @@ function AppContent() {
                     path="/"
                     component={isSignedIn ? InvoiceListPage : StartPage}
                   />
-                  <Route
-                    path="/login"
-                    component={accountsOffered ? LoginPage : RedirectToLocalDbs}
-                  />
+                  <Route path="/login" component={accountPage(LoginPage)} />
                   <Route path="/local-dbs" component={LocalDbManagementPage} />
-                  <Route
-                    path="/signup"
-                    component={accountsOffered ? SignupPage : RedirectToLocalDbs}
-                  />
+                  <Route path="/signup" component={accountPage(SignupPage)} />
                   <Route
                     path="/request-password-reset"
-                    component={accountsOffered ? RequestPasswordResetPage : RedirectToLocalDbs}
+                    component={accountPage(RequestPasswordResetPage)}
                   />
                   <Route
                     path="/reset-password"
-                    component={accountsOffered ? ResetPasswordPage : RedirectToLocalDbs}
+                    component={accountPage(ResetPasswordPage)}
                   />
                   <Route path="/manifest">{() => <ManifestPage />}</Route>
                   <Route path="/privacy">{() => <PrivacyPage />}</Route>
