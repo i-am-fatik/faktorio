@@ -18,6 +18,7 @@ export const defaultSupplyYear = dayjs().subtract(1, 'month').year()
 export const fileName = 'firma.sqlite'
 export const apiHost = 'api.example.test'
 export const client = 'Odběratel Alfa'
+export const clientWebsite = 'odberatel-alfa.example'
 export const description = 'Vývoj tajného projektu'
 const today = new Date().toISOString().slice(0, 10)
 const localUser = {
@@ -63,8 +64,8 @@ export const createOldDatabase = async (sharedNumbers: string[] = []) => {
   database.run('PRAGMA foreign_keys = OFF')
   database.run(
     `INSERT INTO contact (id, user_id, name, street, street2, city, zip, country, registration_no, vat_no, web)
-     VALUES ('alfa', ?, ?, '', '', 'Brno', '', 'CZ', '', '', '')`,
-    [localUser.id, client]
+     VALUES ('alfa', ?, ?, '', '', 'Brno', '', 'CZ', '', '', ?)`,
+    [localUser.id, client, clientWebsite]
   )
   database.run(
     `INSERT INTO user_invoicing_detail (user_id, name, street, city, zip, country, registration_no, vat_no)

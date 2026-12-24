@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { getContactFaviconUrl } from '@/lib/contactWebsite'
+import { useDb } from '@/lib/local-db/DbContext'
 
 export function ContactFavicon({ website }: { website?: string | null }) {
+  const { localDatabase } = useDb()
   const src = getContactFaviconUrl(website)
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
 
-  if (!src || failedSrc === src) return null
+  if (localDatabase || !src || failedSrc === src) return null
 
   return (
     <img

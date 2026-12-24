@@ -4,6 +4,7 @@ import initSqlJs from 'sql.js'
 import {
   apiHost,
   client,
+  clientWebsite,
   contact,
   createInvoice,
   createOldDatabase,
@@ -271,6 +272,24 @@ test('shows the changes of another tab', async ({ context, page }) => {
   await page.goto(`${origin}/invoices`)
   await expect(page.getByRole('link', { name: '2026-002' })).toBeVisible()
   await expect(page.getByRole('link', { name: '2026-003' })).toBeVisible()
+})
+
+test('tells nobody the website of a client', async ({ page }) => {
+  await leaveOldDatabase(page, await createOldDatabase())
+  await page.goto(`${origin}/contacts`)
+  await expect(contact(page, client)).toBeVisible()
+  await expect(contact(page, client).locator('img')).toHaveCount(0)
+  await contact(page, client).click()
+  await expect(page.getByLabel('Web')).toHaveValue(clientWebsite)
+  await page.goto(`${origin}/new-invoice`)
+  const chosen = page.getByTestId('contact-combobox')
+  await expect(chosen).toContainText(client)
+  await expect(chosen.locator('img')).toHaveCount(0)
+  await chosen.click()
+  const offered = page.getByRole('option', { name: client })
+  await expect(offered).toBeVisible()
+  await expect(offered.locator('img')).toHaveCount(0)
+  expect(sentElsewhere).toEqual([])
 })
 
 test('downloads Evolu only for a local database', async ({ page }) => {
