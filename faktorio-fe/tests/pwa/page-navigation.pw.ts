@@ -1,0 +1,197 @@
+import { expect, type Page, test } from '@playwright/test'
+import {
+  client,
+  createDatabase,
+  createOldDatabase,
+  importDatabase,
+  leaveOldDatabase,
+  openButton,
+  origin,
+  serveFrontend,
+  stayOnDevice
+} from './localDatabasePages'
+
+let server: Awaited<ReturnType<typeof serveFrontend>>
+test.beforeAll(async () => {
+  server = await serveFrontend()
+})
+test.describe.configure({ timeout: 60_000 })
+test.afterAll(() => server.close())
+test.beforeEach(({ context }) => stayOnDevice(context))
+
+const newClient = 'Odběratel Beta'
+const secretItem = 'Tajná položka'
+
+const button = (page: Page, name: string) =>
+  page.getByRole('button', { name, exact: true })
+const link = (page: Page, name: string) =>
+  page.getByRole('link', { name, exact: true })
+const field = (page: Page, name: string) =>
+  page.getByLabel(name, { exact: true })
+const chosenContact = (page: Page) => page.getByTestId('contact-combobox')
+
+const openStoredDatabase = async (page: Page) => {
+  await leaveOldDatabase(page, await createOldDatabase())
+  await page.goto(`${origin}/invoices`)
+}
+
+const filledIn = {
+  'Číslo faktury': '2026-77',
+  'Datum vystavení faktury': '2026-11-03',
+  'Datum zdanitelného plnění': '2026-11-02',
+  'Splatnost (v dnech)': '30',
+  Kurz: '25.5',
+  Poznámka: 'Děkujeme',
+  Množství: '1.5',
+  Jednotka: 'hodin',
+  'Popis položky': secretItem,
+  'Cena/jedn.': '4321'
+}
+
+const fillInvoice = async (page: Page) => {
+  await link(page, 'Vystavit fakturu').click()
+  await expect(chosenContact(page)).toContainText(client)
+  await field(page, 'Měna').click()
+  await page.getByRole('option', { name: 'EUR' }).first().click()
+  for (const [name, value] of Object.entries(filledIn)) {
+    await field(page, name).fill(value)
+  }
+  await button(page, 'Další položka').click()
+  await field(page, 'Popis položky').last().fill('Druhá')
+}
+
+const leaveForContact = async (page: Page) => {
+  await link(page, 'Nový kontakt').click()
+  await expect(page.getByRole('dialog', { name: 'Nový kontakt' })).toBeVisible()
+}
+
+const expectFilledIn = async (page: Page) => {
+  for (const [name, value] of Object.entries(filledIn)) {
+    await expect(field(page, name).first()).toHaveValue(value)
+  }
+  await expect(field(page, 'Měna')).toContainText('EUR')
+  await expect(field(page, 'Popis položky').last()).toHaveValue('Druhá')
+}
+
+const saveDetails = async (page: Page, details: Record<string, string>) => {
+  for (const [name, value] of Object.entries(details)) {
+    await field(page, name).fill(value)
+  }
+  await button(page, 'Uložit').click()
+}
+const ownDetails = {
+  IČO: '12345678',
+  Jméno: 'Jan Novák',
+  Ulice: 'Dlouhá 1',
+  Město: 'Praha',
+  'Poštovní směrovací číslo': '11000'
+}
+
+test('keeps an invoice while a contact is added from it', async ({ page }) => {
+  await openStoredDatabase(page)
+  await fillInvoice(page)
+  await leaveForContact(page)
+  expect(
+    await page.evaluate(() =>
+      JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state])
+    )
+  ).not.toContain(secretItem)
+
+  await field(page, 'Jméno').fill(newClient)
+  await button(page, 'Přidat kontakt').click()
+  await expect(chosenContact(page)).toContainText(newClient)
+  await expectFilledIn(page)
+})
+
+test('gives the invoice back when the contact is given up', async ({
+  page
+}) => {
+  await openStoredDatabase(page)
+  await fillInvoice(page)
+  await leaveForContact(page)
+  await page.keyboard.press('Escape')
+  await expect(chosenContact(page)).toContainText(client)
+  await expectFilledIn(page)
+
+  await leaveForContact(page)
+  await page.goBack()
+  await expect(chosenContact(page)).toContainText(client)
+  await expectFilledIn(page)
+})
+
+test('forgets the invoice once the user goes elsewhere', async ({ page }) => {
+  await openStoredDatabase(page)
+  await fillInvoice(page)
+  await leaveForContact(page)
+  await page.evaluate(() => history.go(-2))
+  await page.waitForURL(`${origin}/invoices`)
+  await link(page, 'Vystavit fakturu').click()
+  await expect(field(page, 'Cena/jedn.')).toHaveValue('0')
+  await expect(field(page, 'Popis položky')).toHaveValue('')
+})
+
+test('shows nothing of the invoice in another database', async ({ page }) => {
+  const content = await createOldDatabase()
+  await leaveOldDatabase(page, content)
+  await importDatabase(page, 'druha.sqlite', content)
+  await page.waitForURL(/\/start\/phrase|\/invoices/)
+  await page.goto(`${origin}/local-dbs`)
+  await link(page, 'Vystavit fakturu').click()
+  await page.goBack()
+  await fillInvoice(page)
+  await leaveForContact(page)
+  await page.evaluate(() => history.go(-2))
+  await page.waitForURL(`${origin}/local-dbs`)
+  await openButton(page, 'firma').click()
+  await page.waitForURL(`${origin}/invoices`)
+  await link(page, 'Vystavit fakturu').click()
+  await expect(field(page, 'Cena/jedn.')).toHaveValue('0')
+  await expect(field(page, 'Popis položky')).toHaveValue('')
+})
+
+test('leads from an invoice through the details and a contact back', async ({
+  page
+}) => {
+  await createDatabase(page, 'firma')
+  await link(page, 'Vystavit fakturu').click()
+  await link(page, 'Vyplnit fakturační údaje').click()
+  await saveDetails(page, ownDetails)
+  await link(page, 'Vytvořit kontakt').click()
+  await field(page, 'Jméno').fill(newClient)
+  await button(page, 'Přidat kontakt').click()
+  await expect(chosenContact(page)).toContainText(newClient)
+})
+
+test('leads from the export to the DIČ and back', async ({ page }) => {
+  await createDatabase(page, 'firma')
+  await link(page, 'Export XML').click()
+  await expect(
+    page.getByText('Export pro finanční úřad potřebuje vaše DIČ.')
+  ).toBeVisible()
+  await link(page, 'Doplnit DIČ').click()
+  await field(page, 'Plátce DPH').click()
+  await saveDetails(page, { ...ownDetails, DIČ: 'CZ12345678' })
+  await page.waitForURL(`${origin}/xml-export`)
+  await expect(page.getByLabel('Periodicita')).toBeVisible()
+})
+
+test('stays in the details without an address to return to', async ({
+  page
+}) => {
+  await openStoredDatabase(page)
+  for (const [name, search] of [
+    ['Jan První', ''],
+    ['Jan Druhý', '?next=https://jinam.example/'],
+    ['Jan Třetí', '?next=//jinam.example']
+  ]) {
+    await page.goto(`${origin}/my-details${search}`)
+    await expect(field(page, 'Město')).toHaveValue('Praha')
+    await saveDetails(page, { Jméno: name })
+    await expect(page.getByText('Údaje byly úspěšně uloženy')).toBeVisible()
+    await expect(page).toHaveURL(`${origin}/my-details${search}`)
+  }
+  await page.goto(`${origin}/contacts/new?next=//jinam.example`)
+  await field(page, 'Jméno').fill(newClient)
+  await button(page, 'Přidat kontakt').click()
+  await expect(page).toHaveURL(`${origin}/contacts`)
+})

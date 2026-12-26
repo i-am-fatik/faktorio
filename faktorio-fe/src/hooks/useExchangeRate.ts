@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { UseFormReturn } from 'react-hook-form'
 import { trpcClient } from '@/lib/trpcClient'
 import { djs } from 'faktorio-shared/src/djs'
@@ -7,16 +7,23 @@ interface UseExchangeRateProps {
   currency: string
   taxableFulfillmentDue: string
   form: UseFormReturn<any>
+  isRateTyped?: boolean
 }
 
 export const useExchangeRate = ({
   currency,
   taxableFulfillmentDue,
-  form
+  form,
+  isRateTyped = false
 }: UseExchangeRateProps) => {
   const utils = trpcClient.useUtils()
 
+  const keepsRate = useRef(isRateTyped)
   useEffect(() => {
+    if (keepsRate.current) {
+      keepsRate.current = false
+      return
+    }
     if (!currency || currency.length !== 3) {
       return
     }

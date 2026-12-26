@@ -50,6 +50,7 @@ import { RouterOutputs } from '@/lib/trpcClient'
 import { toast } from 'sonner'
 import { interpolateTemplatePlaceholders } from '@/lib/interpolateTemplatePlaceholders'
 import { SpinnerContainer } from '@/components/SpinnerContainer'
+import { useKeptInvoice } from './keptInvoice'
 
 const getDefaultInvoiceItem = ({
   isVatPayer,
@@ -131,9 +132,28 @@ const whyTotalIsZero = (
   return 'Celková cena nesmí být nulová.'
 }
 
+const newInvoiceSchema = () =>
+  getInvoiceCreateSchema('')
+    .omit({
+      client_contact_id: true
+    })
+    .extend({
+      client_contact_id: z.string().optional(),
+      language: z.string().default('cs')
+    })
+
+export type NewInvoiceValues = z.infer<ReturnType<typeof newInvoiceSchema>> & {
+  items: z.infer<typeof invoiceItemFormSchema>[]
+}
+
 export const NewInvoicePage = () => {
+  const keptInvoice = useKeptInvoice()
+  const [kept] = useState(() => keptInvoice.current)
+  useEffect(() => {
+    keptInvoice.current = null
+  }, [])
   const [searchParams] = useSearchParams()
-  const duplicateFromInvoiceId = searchParams.get('duplicateFrom')
+  const duplicateFromInvoiceId = kept ? null : searchParams.get('duplicateFrom')
   const invoiceToDuplicateQuery = trpcClient.invoices.getById.useQuery(
     { id: duplicateFromInvoiceId ?? '' },
     { enabled: !!duplicateFromInvoiceId, throwOnError: true }
@@ -143,13 +163,15 @@ export const NewInvoicePage = () => {
     : undefined
   const [contacts] = trpcClient.contacts.all.useSuspenseQuery()
   const [invoicingDetails] = trpcClient.invoicingDetails.useSuspenseQuery()
-  const [isTemplateDialogOpen, setIsTemplateDialogOpen] = useState(
-    () => searchParams.get('fromTemplate') === 'true'
-  )
   const fromTemplate = searchParams.get('fromTemplate') === 'true'
-  useEffect(() => {
-    if (fromTemplate) setIsTemplateDialogOpen(true)
-  }, [fromTemplate])
+  const [isTemplateDialogOpen, setIsTemplateDialogOpen] = useState(
+    fromTemplate && !kept
+  )
+  const [wasFromTemplate, setWasFromTemplate] = useState(fromTemplate)
+  if (wasFromTemplate !== fromTemplate) {
+    setWasFromTemplate(fromTemplate)
+    setIsTemplateDialogOpen(fromTemplate)
+  }
   const primaryBankAccount = getPrimaryBankAccount(invoicingDetails)
   const bankAccounts = (invoicingDetails?.bankAccounts ??
     []) as UserBankAccountSelectType[]
@@ -157,16 +179,7 @@ export const NewInvoicePage = () => {
     enabled: isTemplateDialogOpen
   })
 
-  const formSchema = getInvoiceCreateSchema('')
-    .omit({
-      client_contact_id: true
-    })
-    .extend({
-      client_contact_id: z.string().optional(),
-      language: z.string().default('cs')
-    })
-
-  const formDefaultValues = formSchema.parse({
+  const formDefaultValues = newInvoiceSchema().parse({
     due_in_days: 14,
     bank_account: primaryBankAccount.bank_account || '',
     iban: primaryBankAccount.iban || '',
@@ -174,12 +187,8 @@ export const NewInvoicePage = () => {
     language: 'cs'
   })
 
-  const form = useForm<
-    z.infer<typeof formSchema> & {
-      items: z.infer<typeof invoiceItemFormSchema>[]
-    }
-  >({
-    defaultValues: {
+  const form = useForm<NewInvoiceValues>({
+    defaultValues: kept?.values ?? {
       ...formDefaultValues,
       items: [
         getDefaultInvoiceItem({
@@ -236,6 +245,7 @@ export const NewInvoicePage = () => {
 
   const [selectedBankAccountId, setSelectedBankAccountId] = useState<string>(
     () => {
+      if (kept) return kept.bankAccountId
       if (
         primaryBankAccount.id &&
         bankAccounts.some((account) => account?.id === primaryBankAccount.id)
@@ -330,7 +340,9 @@ export const NewInvoicePage = () => {
     { taxable_fulfillment_due: taxableFulfillmentDue },
     { enabled: Boolean(taxableFulfillmentDue) }
   )
-  const lastOfferedNumber = useRef(formDefaultValues.number)
+  const lastOfferedNumber = useRef(
+    kept?.offeredNumber ?? formDefaultValues.number
+  )
   useEffect(() => {
     if (
       offeredNumber.data &&
@@ -341,7 +353,12 @@ export const NewInvoicePage = () => {
     }
   }, [offeredNumber.data])
 
-  useExchangeRate({ currency, taxableFulfillmentDue, form })
+  useExchangeRate({
+    currency,
+    taxableFulfillmentDue,
+    form,
+    isRateTyped: kept?.isRateTyped
+  })
 
   const applyTemplate = (template: InvoiceTemplate) => {
     const templateInvoice = template.data.invoice
@@ -421,7 +438,15 @@ export const NewInvoicePage = () => {
     0
   )
 
-  const { isDirty } = form.formState
+  const { isDirty, dirtyFields } = form.formState
+  const keepInvoice = () => {
+    keptInvoice.current = {
+      values: form.getValues(),
+      offeredNumber: lastOfferedNumber.current,
+      bankAccountId: selectedBankAccountId,
+      isRateTyped: Boolean(kept?.isRateTyped || dirtyFields.exchange_rate)
+    }
+  }
   if (duplicateFromInvoiceId && !invoiceToDuplicate) {
     return <SpinnerContainer loading={true} />
   }
@@ -430,14 +455,13 @@ export const NewInvoicePage = () => {
     return (
       <div>
         <p>Nejprve si musíte vyplnit fakturační údaje</p>
-        <Button
+        <ButtonLink
           className="mt-4"
-          onClick={() => {
-            navigate('/my-details')
-          }}
+          variant="default"
+          href="/my-details?next=/new-invoice"
         >
           Vyplnit fakturační údaje
-        </Button>
+        </ButtonLink>
       </div>
     )
   }
@@ -446,14 +470,13 @@ export const NewInvoicePage = () => {
     return (
       <div>
         <p>Ještě si musíte vytvořit aspoň jeden kontakt</p>
-        <Button
+        <ButtonLink
           className="mt-4"
-          onClick={() => {
-            navigate('/contacts/new')
-          }}
+          variant="default"
+          href="/contacts/new?next=/new-invoice"
         >
           Vytvořit kontakt
-        </Button>
+        </ButtonLink>
       </div>
     )
   }
@@ -634,7 +657,7 @@ export const NewInvoicePage = () => {
                       <FormControl>
                         <ContactComboBox
                           value={field.value ?? ''}
-                          autoSelect={!duplicateFromInvoiceId}
+                          autoSelect={!duplicateFromInvoiceId && !kept}
                           onChange={(contactId) => {
                             field.onChange(contactId)
                             const selectedContact = contacts.find(
@@ -659,6 +682,7 @@ export const NewInvoicePage = () => {
                     <ButtonLink
                       type="button"
                       href="/contacts/new?next=/new-invoice"
+                      onClick={keepInvoice}
                     >
                       Nový kontakt
                     </ButtonLink>

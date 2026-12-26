@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/table'
 import { useDb } from '@/lib/local-db/DbContext'
 import { seenInvoicesContext } from '@/lib/local-db/seenInvoices'
+import { returnAddress } from '@/lib/returnAddress'
 import { trpcClient } from '@/lib/trpcClient'
 import { zodResolver } from '@/lib/zodResolver'
 import { isUndefined, mapValues, omitBy, pick } from 'lodash-es'
@@ -61,6 +62,8 @@ import { useForm, UseFormReturn } from 'react-hook-form'
 import { ContactForm, optionalEmailSchema } from './ContactForm'
 import { ContactFavicon } from '@/components/ContactFavicon'
 import { parseContactWebsite } from '@/lib/contactWebsite'
+import { useKeptInvoice } from '@/pages/invoice/keptInvoice'
+import { createId } from '@paralleldrive/cuid2'
 
 // Define base schema for reuse
 const baseContactSchema = z.object({
@@ -125,6 +128,7 @@ export const ContactList = () => {
   const [isLoadingRegistry, setIsLoadingRegistry] = useState(false)
   const [registrySource, setRegistrySource] = useState<CompanyRegistry>('ares')
   const [_location, navigate] = useLocation()
+  const keptInvoice = useKeptInvoice()
 
   // Memoize schema to prevent unnecessary re-computation
   const schema = useMemo(
@@ -292,7 +296,7 @@ export const ContactList = () => {
     setNewDialogOpen(isOpen)
 
     if (!isOpen && params.contactId === 'new') {
-      navigate('/contacts')
+      navigate(returnAddress() ?? '/contacts')
     }
   }
 
@@ -455,18 +459,24 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
 
   // Handle form submission for creating a new contact
   const handleCreateSubmit = async (values: ContactFormSchema) => {
+    const id = createId()
     await create.mutateAsync({
       ...values,
+      id,
       web: values.web ?? undefined,
       main_email: values.main_email || null
     })
     const refreshPromise = contactsQuery.refetch()
     setNewDialogOpen(false)
 
-    const maybeNext = new URLSearchParams(window.location.search)?.get('next')
-    if (maybeNext) {
+    const next = returnAddress()
+    if (next) {
       await refreshPromise
-      navigate(maybeNext)
+      if (keptInvoice.current) {
+        keptInvoice.current.values.client_contact_id = id
+        keptInvoice.current.values.language = values.language ?? 'cs'
+      }
+      navigate(next)
       return
     }
     navigate('/contacts')

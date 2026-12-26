@@ -25,7 +25,9 @@ import {
   Controller
 } from 'react-hook-form'
 import { createId } from '@paralleldrive/cuid2'
+import { returnAddress } from '@/lib/returnAddress'
 import { zodResolver } from '@/lib/zodResolver'
+import { useLocation } from 'wouter'
 import { z } from 'zod/v4'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -486,6 +488,7 @@ const BankAccountCard = ({
 }
 
 export const UserInvoicingDetails = () => {
+  const [, navigate] = useLocation()
   const [data, { refetch }] = trpcClient.invoicingDetails.useSuspenseQuery()
   const writeContext = useRef<LocalWriteContext>({})
   const upsert = trpcClient.upsertInvoicingDetails.useMutation({
@@ -679,6 +682,8 @@ export const UserInvoicingDetails = () => {
     filledFromRegistry.current = []
     await showNewestStored()
     toast.success('Údaje byly úspěšně uloženy')
+    const next = returnAddress()
+    if (next) navigate(next)
   }
 
   const bankAccounts =

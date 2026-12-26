@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { ButtonLink } from '@/components/ui/link'
 import {
   Select,
   SelectContent,
@@ -116,7 +117,7 @@ const byDestination = (
   }
 }
 
-const missingTaxNumber = 'Není nastaveno žádné daňové identifikační číslo.'
+const missingTaxNumber = 'Export pro finanční úřad potřebuje vaše DIČ.'
 
 const toSubmitterData = (
   invoicingDetails: RouterOutputs['invoicingDetails']
@@ -202,8 +203,15 @@ export function XMLExportPage() {
 
   if (!invoicingDetails?.vat_no) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="text-2xl font-bold">{missingTaxNumber}</div>
+      <div className="m-4">
+        <p>{missingTaxNumber}</p>
+        <ButtonLink
+          className="mt-4"
+          variant="default"
+          href="/my-details?next=/xml-export"
+        >
+          Doplnit DIČ
+        </ButtonLink>
       </div>
     )
   }

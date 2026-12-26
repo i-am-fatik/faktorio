@@ -3,6 +3,7 @@ import { Route } from 'wouter'
 // Create Document Component
 import { SpinnerContainer } from './components/SpinnerContainer'
 import { useAuth } from './lib/AuthContext'
+import { KeptInvoiceProvider } from './pages/invoice/keptInvoice'
 
 // Pages are code-split so a visitor only downloads the page they open
 const InvoiceDetailPage = lazy(() =>
@@ -63,7 +64,7 @@ export const SignedInRoutes = () => {
   const { token } = useAuth()
   const isLocalUser = token?.startsWith('local_')
   return (
-    <>
+    <KeptInvoiceProvider>
       <Suspense fallback={<SpinnerContainer loading={true} />}>
         <Route path="/invoices" component={InvoiceListPage}></Route>
         <Route path="/contacts" component={ContactList}></Route>
@@ -96,6 +97,6 @@ export const SignedInRoutes = () => {
         <Route path="/xml-export" component={XMLExportPage}></Route>
         <Route path="/settings" component={SettingsPage}></Route>
       </Suspense>
-    </>
+    </KeptInvoiceProvider>
   )
 }
