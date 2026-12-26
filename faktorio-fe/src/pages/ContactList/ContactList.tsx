@@ -294,10 +294,10 @@ export const ContactList = () => {
   }, [params.contactId, contactsQuery.data, navigate, editForm, newForm])
 
   const focusBeforeDialog = useRef<HTMLElement | null>(null)
-  const rememberOpener = () => {
+  const rememberFocus = () => {
     focusBeforeDialog.current = document.activeElement as HTMLElement
   }
-  const focusOpener = () => {
+  const returnFocus = () => {
     if (focusBeforeDialog.current?.isConnected && focusBeforeDialog.current !== document.body) {
       focusBeforeDialog.current.focus()
     } else {
@@ -467,6 +467,7 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
 
   // Handle form submission for updating a contact
   const handleUpdateSubmit = async (values: ContactFormSchema) => {
+    const visit = dialogVisit.current
     await update.mutateAsync({
       ...values,
       name: values.name as string,
@@ -474,6 +475,7 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
       main_email: values.main_email || null
     })
     contactsQuery.refetch()
+    if (dialogVisit.current !== visit) return
     setEditDialogOpen(false)
     navigate('/contacts')
   }
@@ -489,13 +491,13 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
       web: values.web ?? undefined,
       main_email: values.main_email || null
     })
-    const refreshPromise = contactsQuery.refetch()
+    const refreshed = contactsQuery.refetch()
+    if (next) await refreshed
     if (dialogVisit.current !== visit) return
     focusBeforeDialog.current = null
     setNewDialogOpen(false)
 
     if (next) {
-      await refreshPromise
       chooseContact(keptInvoice, { id, language: values.language ?? 'cs' })
       navigate(next, { replace: true })
       return
@@ -510,16 +512,18 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
   // Handle contact deletion
   const handleDeleteContact = async () => {
     if (contactId) {
+      const visit = dialogVisit.current
       await deleteWithInvoices.mutateAsync({
         contactId,
         deleteInvoices: true
       })
       contactsQuery.refetch()
+      deleteWithInvoices.reset()
+      if (dialogVisit.current !== visit) return
       focusBeforeDialog.current = null
       setEditDialogOpen(false)
       setShowDeleteDialog(false)
       navigate('/contacts')
-      deleteWithInvoices.reset()
     }
   }
 
@@ -651,8 +655,8 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
         <Dialog open={editDialogOpen} onOpenChange={handleEditModalClose}>
           <DialogContent
             className="max-w-5xl overflow-y-auto max-h-screen"
-            onOpenAutoFocus={rememberOpener}
-            onCloseAutoFocus={focusOpener}
+            onOpenAutoFocus={rememberFocus}
+            onCloseAutoFocus={returnFocus}
           >
             <DialogHeader>
               <DialogTitle>{title}</DialogTitle>
@@ -715,8 +719,8 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
         <Dialog open={newDialogOpen} onOpenChange={handleNewModalClose}>
           <DialogContent
             className="max-w-5xl overflow-y-auto max-h-screen"
-            onOpenAutoFocus={rememberOpener}
-            onCloseAutoFocus={focusOpener}
+            onOpenAutoFocus={rememberFocus}
+            onCloseAutoFocus={returnFocus}
           >
             <DialogHeader>
               <DialogTitle>{title}</DialogTitle>

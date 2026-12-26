@@ -115,10 +115,24 @@ export function InvoiceListPage() {
     // Refetch happens via the mutation's onSuccess
   }
 
+  const heading = (
+    <div className="m-4 flex items-center justify-between gap-2">
+      <PageHeading title="Faktury" />
+      {!isDatabaseEmpty && (
+        <ButtonLink
+          href="/new-invoice"
+          variant="default"
+          className="md:hidden"
+        >
+          Vystavit fakturu
+        </ButtonLink>
+      )}
+    </div>
+  )
   if (isDatabaseEmpty) {
     return (
       <>
-        <PageHeading title="Faktury" className="m-4" />
+        {heading}
         <EmptyList text="Zatím tu nejsou žádné faktury.">
           <ButtonLink href="/new-invoice" variant="default">
             Vystavit první fakturu
@@ -130,16 +144,7 @@ export function InvoiceListPage() {
 
   return (
     <>
-      <div className="m-4 flex items-center justify-between gap-2">
-        <PageHeading title="Faktury" />
-        <ButtonLink
-          href="/new-invoice"
-          variant="default"
-          className="md:hidden"
-        >
-          Vystavit fakturu
-        </ButtonLink>
-      </div>
+      {heading}
       {contactId && (
         <div className="mx-4 mt-4 flex flex-wrap items-center gap-2 text-sm">
           <span>

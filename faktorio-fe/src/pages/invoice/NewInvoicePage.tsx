@@ -440,6 +440,7 @@ export const NewInvoicePage = () => {
 
   const { isDirty, dirtyFields } = form.formState
   useUnmount(() => {
+    if (window.location.pathname !== '/contacts/new') return
     keptInvoice.current = {
       values: form.getValues(),
       offeredNumber: lastOfferedNumber.current,
@@ -684,7 +685,7 @@ export const NewInvoicePage = () => {
                     </div>
                     <ButtonLink
                       type="button"
-                      href="/contacts/new?next=/new-invoice"
+                      href={`/contacts/new?${new URLSearchParams({ next: `/new-invoice?${searchParams}` })}`}
                     >
                       Nový kontakt
                     </ButtonLink>

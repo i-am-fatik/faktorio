@@ -3,6 +3,7 @@ import { useParams } from 'wouter'
 import { MissingPage } from '@/components/MissingPage'
 import { SpinnerContainer } from '@/components/SpinnerContainer'
 import { isMissingRecord } from '@/lib/errorToastLink'
+import { useDb } from '@/lib/local-db/DbContext'
 import { trpcClient } from '@/lib/trpcClient'
 
 export const MissingInvoice = () => (
@@ -15,12 +16,14 @@ export const MissingInvoice = () => (
 
 export const ExistingInvoice = ({ children }: { children: ReactNode }) => {
   const { invoiceId = '' } = useParams()
+  const { localDatabase } = useDb()
   const { isPending, isLoadingError, error } =
     trpcClient.invoices.getById.useQuery(
       { id: invoiceId },
       {
         trpc: { context: { explainsMissing: true } },
-        retry: (failures, error) => !isMissingRecord(error) && failures < 3
+        retry: (failures, error) =>
+          !localDatabase && failures < 3 && !isMissingRecord(error)
       }
     )
   if (isPending) {

@@ -362,8 +362,10 @@ test('every page has its own heading, title and focus', async ({ page }) => {
 
 test('empty lists offer the first step', async ({ context, page }) => {
   await createDatabase(page, 'firma')
+  await page.goto(`${origin}/contacts`)
   await link(page, 'Faktury').click()
   await expect(page.getByText('Zatím tu nejsou žádné faktury.')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
   for (const control of [
     page.getByRole('textbox'),
     page.getByLabel('Rok'),
@@ -581,4 +583,36 @@ test('a deleted contact is explained when the user goes back', async ({
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
   await page.goBack()
   await expect(page.getByText('Kontakt neexistuje')).toBeVisible()
+})
+
+test('an invoice from another one survives a trip for a contact', async ({
+  page
+}) => {
+  await leaveOldDatabase(page, await createOldDatabase(['2026-001']))
+  await page.goto(`${origin}/new-invoice?duplicateFrom=shared-0`)
+  await expect(chosenContact(page)).toContainText(client)
+  await button(page, 'Další položka').click()
+  await field(page, 'Popis položky').fill(secretItem)
+  await leaveForContact(page)
+  await field(page, 'Jméno').fill(newClient)
+  await button(page, 'Přidat kontakt').click()
+  await expect(chosenContact(page)).toContainText(newClient)
+  await expect(field(page, 'Popis položky')).toHaveValue(secretItem)
+})
+
+test('the choice of a template never opens over a filled invoice', async ({
+  page
+}) => {
+  await openStoredDatabase(page)
+  await page.goto(`${origin}/new-invoice?fromTemplate=true`)
+  const choice = page.getByRole('dialog', { name: 'Načíst šablonu' })
+  await expect(choice).toBeVisible()
+  await page.keyboard.press('Escape')
+  await fillFields(page, { 'Popis položky': secretItem })
+  await leaveForContact(page)
+  await page.keyboard.press('Escape')
+  await expect(field(page, 'Popis položky')).toHaveValue(secretItem)
+  await page.goBack()
+  await expect(field(page, 'Popis položky')).toHaveValue(secretItem)
+  await expect(choice).toBeHidden()
 })
