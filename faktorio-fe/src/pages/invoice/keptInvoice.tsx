@@ -21,6 +21,15 @@ const KeptInvoiceContext = createContext<MutableRefObject<KeptInvoice | null>>({
 })
 export const useKeptInvoice = () => useContext(KeptInvoiceContext)
 
+export const chooseContact = (
+  keptInvoice: MutableRefObject<KeptInvoice | null>,
+  { id, language }: { id: string; language: string }
+) => {
+  if (!keptInvoice.current) return
+  keptInvoice.current.values.client_contact_id = id
+  keptInvoice.current.values.language = language
+}
+
 const wayToContactAndBack = ['/new-invoice', '/contacts/new']
 
 export const KeptInvoiceProvider = ({ children }: { children: ReactNode }) => {

@@ -86,12 +86,12 @@ export const Header = () => {
   const { activeDbName } = useDb()
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [location, navigate] = useLocation()
-  const openedAt = useRef(location)
-  const rememberPage = (isOpen: boolean) => {
-    if (isOpen) openedAt.current = window.location.pathname
+  const pathBehindMenu = useRef(location)
+  const rememberPathBehindMenu = (isOpen: boolean) => {
+    if (isOpen) pathBehindMenu.current = window.location.pathname
   }
   const focusOpenedPage = (event: Event) => {
-    if (openedAt.current !== window.location.pathname) {
+    if (pathBehindMenu.current !== window.location.pathname) {
       event.preventDefault()
       focusPageHeading()
     }
@@ -170,7 +170,7 @@ export const Header = () => {
   ]
 
   const UserDropdownMenu = () => (
-    <DropdownMenu onOpenChange={rememberPage}>
+    <DropdownMenu onOpenChange={rememberPathBehindMenu}>
       <DropdownMenuTrigger asChild className="ml-3">
         {user?.pictureUrl ? (
           <button
@@ -287,7 +287,7 @@ export const Header = () => {
               <Sheet
                 open={isMenuOpen}
                 onOpenChange={(open) => {
-                  rememberPage(open)
+                  rememberPathBehindMenu(open)
                   setIsMenuOpen(open)
                 }}
               >

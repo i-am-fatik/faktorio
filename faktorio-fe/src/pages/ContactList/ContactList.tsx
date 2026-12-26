@@ -67,8 +67,9 @@ import { useForm, UseFormReturn } from 'react-hook-form'
 import { ContactForm, optionalEmailSchema } from './ContactForm'
 import { ContactFavicon } from '@/components/ContactFavicon'
 import { parseContactWebsite } from '@/lib/contactWebsite'
-import { useKeptInvoice } from '@/pages/invoice/keptInvoice'
+import { chooseContact, useKeptInvoice } from '@/pages/invoice/keptInvoice'
 import { createId } from '@paralleldrive/cuid2'
+import { useUnmount } from 'usehooks-ts'
 
 // Define base schema for reuse
 const baseContactSchema = z.object({
@@ -179,7 +180,10 @@ export const ContactList = () => {
     defaultValues: defaults
   })
 
-  const openings = useRef(0)
+  const dialogVisit = useRef(0)
+  useUnmount(() => {
+    dialogVisit.current += 1
+  })
   const filledFromRegistry = useRef<string[]>([])
   const handleCompanyDataFetched = (
     data: RegistryCompanyData,
@@ -199,8 +203,8 @@ export const ContactList = () => {
     const registrationNo = form.getValues('registration_no')
     if (!isValidRegistrationNo(registrySource, registrationNo)) return
 
-    const opening = openings.current
-    const isStillOpen = () => openings.current === opening
+    const visit = dialogVisit.current
+    const isStillOpen = () => dialogVisit.current === visit
     setIsLoadingRegistry(true)
     try {
       const registryData = await fetchCompanyFromRegistry(
@@ -231,7 +235,7 @@ export const ContactList = () => {
     const isAlreadyOpen = openContactId.current === params.contactId
     openContactId.current = contactsQuery.data && params.contactId
     if (!isAlreadyOpen) {
-      openings.current += 1
+      dialogVisit.current += 1
       filledFromRegistry.current = []
       setIsLoadingRegistry(false)
     }
@@ -289,13 +293,13 @@ export const ContactList = () => {
     }
   }, [params.contactId, contactsQuery.data, navigate, editForm, newForm])
 
-  const opener = useRef<HTMLElement | null>(null)
+  const focusBeforeDialog = useRef<HTMLElement | null>(null)
   const rememberOpener = () => {
-    opener.current = document.activeElement as HTMLElement
+    focusBeforeDialog.current = document.activeElement as HTMLElement
   }
   const focusOpener = () => {
-    if (opener.current?.isConnected && opener.current !== document.body) {
-      opener.current.focus()
+    if (focusBeforeDialog.current?.isConnected && focusBeforeDialog.current !== document.body) {
+      focusBeforeDialog.current.focus()
     } else {
       focusPageHeading()
     }
@@ -478,7 +482,7 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
   const handleCreateSubmit = async (values: ContactFormSchema) => {
     const id = createId()
     const next = returnAddress()
-    const opening = openings.current
+    const visit = dialogVisit.current
     await create.mutateAsync({
       ...values,
       id,
@@ -486,16 +490,13 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
       main_email: values.main_email || null
     })
     const refreshPromise = contactsQuery.refetch()
-    if (openings.current !== opening) return
-    opener.current = null
+    if (dialogVisit.current !== visit) return
+    focusBeforeDialog.current = null
     setNewDialogOpen(false)
 
     if (next) {
       await refreshPromise
-      if (keptInvoice.current) {
-        keptInvoice.current.values.client_contact_id = id
-        keptInvoice.current.values.language = values.language ?? 'cs'
-      }
+      chooseContact(keptInvoice, { id, language: values.language ?? 'cs' })
       navigate(next, { replace: true })
       return
     }
@@ -514,7 +515,7 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
         deleteInvoices: true
       })
       contactsQuery.refetch()
-      opener.current = null
+      focusBeforeDialog.current = null
       setEditDialogOpen(false)
       setShowDeleteDialog(false)
       navigate('/contacts')

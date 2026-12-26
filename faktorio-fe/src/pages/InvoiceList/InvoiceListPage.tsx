@@ -193,7 +193,7 @@ export function InvoiceListPage() {
         <EmptyList text="Faktury se nepodařilo načíst.">
           <Button onClick={() => q.refetch()}>Zkusit znovu</Button>
         </EmptyList>
-      ) : !isEmpty || isCheckingDatabase ? (
+      ) : (
         <IssuedInvoiceTable
           invoices={invoices}
           isLoading={q.isLoading || isCheckingDatabase}
@@ -202,21 +202,24 @@ export function InvoiceListPage() {
           onMarkAsUnpaid={handleMarkAsUnpaid}
           showTotals={true}
           year={selectedYear}
+          emptyState={
+            search ? (
+              <EmptyList text="Hledání nic nenašlo.">
+                <Button variant="outline" onClick={cancelSearch}>
+                  Zrušit hledání
+                </Button>
+              </EmptyList>
+            ) : selectedYear !== null ? (
+              <EmptyList text={`V roce ${selectedYear} nejsou žádné faktury.`}>
+                <Button variant="outline" onClick={showAllYears}>
+                  Zobrazit všechny roky
+                </Button>
+              </EmptyList>
+            ) : (
+              <EmptyList text="Tento kontakt nemá žádné faktury." />
+            )
+          }
         />
-      ) : search ? (
-        <EmptyList text="Hledání nic nenašlo.">
-          <Button variant="outline" onClick={cancelSearch}>
-            Zrušit hledání
-          </Button>
-        </EmptyList>
-      ) : selectedYear !== null ? (
-        <EmptyList text={`V roce ${selectedYear} nejsou žádné faktury.`}>
-          <Button variant="outline" onClick={showAllYears}>
-            Zobrazit všechny roky
-          </Button>
-        </EmptyList>
-      ) : (
-        <EmptyList text="Tento kontakt nemá žádné faktury." />
       )}
 
       {markAsPaidInvoice && (

@@ -91,6 +91,7 @@ interface InvoiceTableProps {
   onMarkAsUnpaid?: (id: string) => Promise<void>
   showTotals?: boolean
   year?: number | null
+  emptyState?: React.ReactNode
   // Add any other props needed, e.g., specific mutation status if needed inside the table
 }
 
@@ -101,7 +102,8 @@ export function IssuedInvoiceTable({
   onMarkAsPaid,
   onMarkAsUnpaid,
   showTotals = true, // Default to showing totals
-  year
+  year,
+  emptyState
 }: InvoiceTableProps) {
   // Determine if we should show full year in dates
   const showFullYear = year === null || year === undefined
@@ -335,6 +337,8 @@ export function IssuedInvoiceTable({
       return next
     })
   }
+
+  if (emptyState && !isLoading && invoices.length === 0) return emptyState
 
   return (
     <>

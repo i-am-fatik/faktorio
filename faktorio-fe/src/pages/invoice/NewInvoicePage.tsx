@@ -42,6 +42,7 @@ import {
 } from '@/components/ui/dialog'
 import { DatePicker } from '@/components/ui/date-picker'
 import { useExchangeRate } from '@/hooks/useExchangeRate'
+import { useUnmount } from 'usehooks-ts'
 import { CurrencySelect } from '@/components/ui/currency-select'
 import { InvoiceTotals } from './InvoiceTotals'
 import { ButtonLink } from '@/components/ui/link'
@@ -150,9 +151,6 @@ export type NewInvoiceValues = z.infer<ReturnType<typeof newInvoiceSchema>> & {
 export const NewInvoicePage = () => {
   const keptInvoice = useKeptInvoice()
   const [kept] = useState(() => keptInvoice.current)
-  useEffect(() => {
-    keptInvoice.current = null
-  }, [])
   const [searchParams] = useSearchParams()
   const duplicateFromInvoiceId = kept ? null : searchParams.get('duplicateFrom')
   const invoiceToDuplicateQuery = trpcClient.invoices.getById.useQuery(
@@ -441,14 +439,14 @@ export const NewInvoicePage = () => {
   )
 
   const { isDirty, dirtyFields } = form.formState
-  const keepInvoice = () => {
+  useUnmount(() => {
     keptInvoice.current = {
       values: form.getValues(),
       offeredNumber: lastOfferedNumber.current,
       bankAccountId: selectedBankAccountId,
       isRateTyped: Boolean(kept?.isRateTyped || dirtyFields.exchange_rate)
     }
-  }
+  })
   if (duplicateFromInvoiceId && !invoiceToDuplicate) {
     return <SpinnerContainer loading={true} />
   }
@@ -687,7 +685,6 @@ export const NewInvoicePage = () => {
                     <ButtonLink
                       type="button"
                       href="/contacts/new?next=/new-invoice"
-                      onClick={keepInvoice}
                     >
                       Nový kontakt
                     </ButtonLink>

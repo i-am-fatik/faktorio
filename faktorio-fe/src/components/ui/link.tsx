@@ -22,7 +22,6 @@ export function ButtonLink({
   rel?: string
   tabIndex?: number
   type?: 'button' | 'submit' | 'reset'
-  onClick?: () => void
   isCurrent?: boolean
 }) {
   const [isOpen] = useRoute(props.href)
@@ -46,7 +45,6 @@ export function ButtonLink({
         target={props.target}
         rel={props.rel}
         tabIndex={tabIndex}
-        onClick={props.onClick}
         aria-current={isActive ? 'page' : undefined}
       >
         {children}

@@ -125,6 +125,12 @@ test('gives the invoice back when the contact is given up', async ({
   await page.goBack()
   await expect(chosenContact(page)).toContainText(client)
   await expectFilledIn(page)
+
+  await page.goForward()
+  await field(page, 'Jméno').fill(newClient)
+  await button(page, 'Přidat kontakt').click()
+  await expect(chosenContact(page)).toContainText(newClient)
+  await expectFilledIn(page)
 })
 
 test('forgets the invoice once the user goes elsewhere', async ({ page }) => {
@@ -415,6 +421,17 @@ test('a list without a result offers the way back', async ({ page }) => {
   await button(page, 'Zrušit hledání').click()
   await expect(link(page, '2025-001')).toBeVisible()
   await expect(page.getByRole('textbox')).toHaveValue('')
+
+  await button(page, 'Akce pro fakturu 2025-001').click()
+  await page.getByRole('menuitem', { name: 'Smazat' }).click()
+  await button(page, 'Smazat').click()
+  await expect(link(page, '2025-001')).toBeHidden()
+  await page.getByRole('textbox').fill('nic takového')
+  await button(page, 'Zrušit hledání').click()
+  await expect(page.getByLabel('Rok')).toBeVisible()
+  await expect(link(page, '2025-001')).toBeHidden()
+  await button(page, 'Zrušit smazání').click()
+  await expect(link(page, '2025-001')).toBeVisible()
 
   await page.goto(`${origin}/contacts/new`)
   await field(page, 'Jméno').fill(newClient)
