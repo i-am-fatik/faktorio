@@ -181,7 +181,7 @@ test('waits for the source invoice before allowing it to be duplicated', async (
   // Warm the form's defaults, then duplicate an invoice that is not cached.
   await page.goto(`${url}/new-invoice`)
   await expect(page.getByTestId('contact-combobox')).toContainText('Client')
-  await page.getByRole('link', { name: 'Vystavené', exact: true }).click()
+  await page.getByRole('link', { name: 'Faktury', exact: true }).click()
 
   let releaseSource!: () => void
   const sourceReady = new Promise<void>((resolve) => {

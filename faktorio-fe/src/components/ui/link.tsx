@@ -23,8 +23,10 @@ export function ButtonLink({
   tabIndex?: number
   type?: 'button' | 'submit' | 'reset'
   onClick?: () => void
+  isCurrent?: boolean
 }) {
-  const [isActive] = useRoute(props.href)
+  const [isOpen] = useRoute(props.href)
+  const isActive = props.isCurrent ?? isOpen
   const variant = props.variant ?? 'link'
   // One focusable element: the link itself, styled as a button (a <button> inside <a> was two tab stops)
   return (

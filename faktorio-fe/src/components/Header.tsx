@@ -1,4 +1,9 @@
-import { SheetTrigger, SheetContent, Sheet } from '@/components/ui/sheet'
+import {
+  SheetTrigger,
+  SheetContent,
+  SheetTitle,
+  Sheet
+} from '@/components/ui/sheet'
 // Create Document Component
 import { MountainIcon } from '../components/MountainIcon'
 import { ButtonLink } from '../components/ui/link'
@@ -16,13 +21,15 @@ import {
   FileText,
   Download,
   Users,
-  Receipt
+  Receipt,
+  type LucideIcon
 } from 'lucide-react'
 import { accountsOffered, useAuth } from '../lib/AuthContext'
 import { SyncStatus } from './SyncStatus'
 import { ThemeToggle } from './ThemeToggle'
 import { useState } from 'react'
-import { useLocation } from 'wouter'
+import { useLocation, useSearchParams } from 'wouter'
+import { cn } from '@/lib/utils'
 import { useDb } from '../lib/local-db/DbContext'
 import { databaseTitle } from '../lib/local-db/localUser'
 import {
@@ -34,20 +41,122 @@ import {
 
 const blogUrl = 'https://blog.faktorio.cz/'
 
+type MenuItem = {
+  href: string
+  label: string
+  detail?: string
+  Icon: LucideIcon
+  isOpen: boolean
+  isHighlighted?: boolean
+}
+
+const MenuLink = ({
+  item: { href, label, detail, Icon, isOpen, isHighlighted },
+  className
+}: {
+  item: MenuItem
+  className: string
+}) => (
+  <ButtonLink
+    href={href}
+    variant="ghost"
+    isCurrent={isOpen}
+    className={cn(
+      'gap-2 hover:bg-surface-strong aria-[current=page]:bg-surface-muted aria-[current=page]:font-bold',
+      isHighlighted && 'border border-primary font-semibold',
+      className
+    )}
+  >
+    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+    <span>
+      {label}
+      {detail && (
+        <span className="block truncate font-mono text-xs font-normal">
+          {detail}
+        </span>
+      )}
+    </span>
+  </ButtonLink>
+)
+const phoneItemClass = 'h-auto min-h-11 justify-start px-4'
+
 export const Header = () => {
   const { isSignedIn, user, logout } = useAuth()
   const { activeDbName } = useDb()
   const [isMenuOpen, setIsMenuOpen] = useState(false)
-  const [, navigate] = useLocation()
+  const [location, navigate] = useLocation()
+  const [searchParams] = useSearchParams()
 
   // Check if this is a local user (from auth token in localStorage)
   const isLocalUser =
     typeof localStorage !== 'undefined' &&
     localStorage.getItem('auth_token')?.startsWith('local_')
 
-  // Shared className for mobile menu buttons
-  const mobileMenuButtonClass =
-    'inline-flex h-9 items-center justify-start rounded-md bg-surface px-4 text-sm font-medium transition-colors hover:bg-surface-strong hover:text-fg-strong focus:bg-surface-muted focus:text-fg-strong focus:outline-none disabled:pointer-events-none disabled:opacity-50 aria-[current=page]:bg-surface-muted'
+  const isNewInvoice = location === '/new-invoice'
+  const isFromTemplate = searchParams.get('fromTemplate') === 'true'
+  const invoiceItems: MenuItem[] = [
+    {
+      href: '/new-invoice',
+      label: 'Vystavit fakturu',
+      Icon: Plus,
+      isOpen: isNewInvoice && !isFromTemplate,
+      isHighlighted: true
+    },
+    {
+      href: '/new-invoice?fromTemplate=true',
+      label: 'Vystavit ze šablony',
+      Icon: Copy,
+      isOpen: isNewInvoice && isFromTemplate
+    },
+    {
+      href: '/invoices',
+      label: 'Faktury',
+      Icon: Receipt,
+      isOpen: location === '/' || location.startsWith('/invoices')
+    },
+    ...(isLocalUser
+      ? []
+      : [
+          {
+            href: '/received-invoices',
+            label: 'Přijaté',
+            Icon: Download,
+            isOpen: location === '/received-invoices'
+          }
+        ]),
+    {
+      href: '/xml-export',
+      label: 'Export XML',
+      Icon: FileText,
+      isOpen: location === '/xml-export'
+    }
+  ]
+  const contacts: MenuItem = {
+    href: '/contacts',
+    label: 'Kontakty',
+    Icon: Users,
+    isOpen: location.startsWith('/contacts')
+  }
+  const dataItems: MenuItem[] = [
+    contacts,
+    {
+      href: '/my-details',
+      label: 'Moje fakturační údaje',
+      Icon: ScrollIcon,
+      isOpen: location === '/my-details'
+    },
+    ...(isLocalUser
+      ? [
+          {
+            href: '/local-dbs',
+            label: 'Lokální databáze',
+            detail: activeDbName ? databaseTitle(activeDbName) : undefined,
+            Icon: Database,
+            isOpen: location === '/local-dbs'
+          }
+        ]
+      : [])
+  ]
 
   const UserDropdownMenu = () => (
     <DropdownMenu>
@@ -138,14 +247,18 @@ export const Header = () => {
   return (
     <header className="px-4 lg:px-6 h-14 flex items-center">
       <div className="flex items-center gap-4">
-        <ButtonLink className="flex items-center justify-center" href="/">
+        <ButtonLink
+          className="flex items-center justify-center"
+          href="/"
+          isCurrent={false}
+        >
           <MountainIcon className="h-6 w-6" />
           <span className="sr-only">Faktorio</span>
         </ButtonLink>
         <Button
           asChild
           variant="link"
-          className="hidden md:flex items-center gap-2"
+          className="hidden lg:flex items-center gap-2"
         >
           <a href={blogUrl}>
             <BookOpen className="h-4 w-4" aria-hidden="true" />
@@ -159,7 +272,7 @@ export const Header = () => {
         {isSignedIn ? (
           <>
             {/* Mobile layout */}
-            <div className="sm:hidden flex items-center gap-4">
+            <div className="md:hidden flex items-center gap-4">
               <Sheet
                 open={isMenuOpen}
                 onOpenChange={(open) => {
@@ -173,100 +286,53 @@ export const Header = () => {
                     variant="outline"
                   >
                     <LucideMenu className="h-6 w-6" />
-                    <span className="sr-only">Toggle navigation menu</span>
+                    <span className="sr-only">Otevřít menu</span>
                   </Button>
                 </SheetTrigger>
                 <SheetContent
                   side="left"
-                  className="flex flex-col"
+                  className="flex flex-col gap-0 overflow-y-auto pt-12"
+                  aria-describedby={undefined}
                   onClick={(event) => {
-                    if (event.target instanceof HTMLButtonElement) {
-                      event.stopPropagation()
+                    if ((event.target as Element).closest('a')) {
                       setIsMenuOpen(false)
                     }
                   }}
+                  onCloseAutoFocus={(event) => {
+                    if (document.activeElement !== document.body) {
+                      event.preventDefault()
+                    }
+                  }}
                 >
-                  <Button
-                    asChild
-                    variant="ghost"
-                    className={mobileMenuButtonClass}
-                  >
-                    <a href={blogUrl}>
-                      <BookOpen className="mr-2 h-4 w-4" aria-hidden="true" />
-                      Blog
-                    </a>
-                  </Button>
-                  <ButtonLink
-                    variant="ghost"
-                    className={mobileMenuButtonClass}
-                    href="/new-invoice"
-                  >
-                    <Plus className="mr-2 h-4 w-4" />
-                    Vystavit fakturu
-                  </ButtonLink>
-                  <ButtonLink
-                    variant="ghost"
-                    className={mobileMenuButtonClass}
-                    href="/new-invoice?fromTemplate=true"
-                  >
-                    <Copy className="mr-2 h-4 w-4" />
-                    Vystavit ze šablony
-                  </ButtonLink>
-                  <ButtonLink
-                    variant="ghost"
-                    className={mobileMenuButtonClass}
-                    href="/invoices"
-                  >
-                    <Receipt className="mr-2 h-4 w-4" />
-                    Faktury
-                  </ButtonLink>
-
-                  {!isLocalUser && (
-                    <ButtonLink
-                      variant="ghost"
-                      className={mobileMenuButtonClass}
-                      href="/received-invoices"
-                    >
-                      <Download className="mr-2 h-4 w-4" />
-                      Přijaté faktury
-                    </ButtonLink>
-                  )}
-
-                  <ButtonLink
-                    variant="ghost"
-                    className={mobileMenuButtonClass}
-                    href="/xml-export"
-                  >
-                    <FileText className="mr-2 h-4 w-4" />
-                    Export XML
-                  </ButtonLink>
-
-                  <ButtonLink
-                    variant="ghost"
-                    className="inline-flex h-9 items-center justify-start rounded-md px-4 text-sm font-medium transition-colors hover:bg-surface-strong hover:text-fg-strong focus:text-fg-strong focus:outline-none disabled:pointer-events-none disabled:opacity-50"
-                    href="/contacts"
-                  >
-                    <Users className="mr-2 h-4 w-4" />
-                    Kontakty
-                  </ButtonLink>
-
-                  {isLocalUser && (
-                    <ButtonLink
-                      variant="ghost"
-                      className={mobileMenuButtonClass}
-                      href="/local-dbs"
-                    >
-                      <Database className="mr-2 h-4 w-4" />
-                      Lokální databáze
-                    </ButtonLink>
-                  )}
-
-                  {isLocalUser && activeDbName && (
-                    <div className="inline-flex h-9 items-center justify-start rounded-md bg-info-muted px-4 text-sm font-medium text-info-fg">
-                      <Database className="mr-2 h-4 w-4" />
-                      <span className="font-mono">{databaseTitle(activeDbName)}</span>
+                  <SheetTitle className="sr-only">Menu</SheetTitle>
+                  <div className="divide-y">
+                    {[invoiceItems, dataItems].map((items) => (
+                      <div
+                        key={items[0].href}
+                        className="flex flex-col gap-1 py-3"
+                      >
+                        {items.map((item) => (
+                          <MenuLink
+                            key={item.href}
+                            item={item}
+                            className={phoneItemClass}
+                          />
+                        ))}
+                      </div>
+                    ))}
+                    <div className="flex flex-col py-3">
+                      <Button
+                        asChild
+                        variant="ghost"
+                        className={cn('gap-2', phoneItemClass)}
+                      >
+                        <a href={blogUrl}>
+                          <BookOpen className="h-4 w-4" aria-hidden="true" />
+                          Blog
+                        </a>
+                      </Button>
                     </div>
-                  )}
+                  </div>
                 </SheetContent>
               </Sheet>
 
@@ -275,58 +341,14 @@ export const Header = () => {
             </div>
 
             {/* Desktop layout */}
-            <div className="hidden sm:flex lg:flex justify-center items-center">
-              <ButtonLink
-                href="/new-invoice"
-                variant="ghost"
-                className="flex items-center gap-2 text-primary hover:bg-surface-strong aria-[current=page]:bg-surface-muted rounded-md px-2 py-1 transition-colors"
-              >
-                <Plus className="h-4 w-4" />
-                Vystavit fakturu
-              </ButtonLink>
-              <ButtonLink
-                href="/new-invoice?fromTemplate=true"
-                variant="ghost"
-                className="flex items-center gap-2 text-primary hover:bg-surface-strong aria-[current=page]:bg-surface-muted rounded-md px-2 py-1 transition-colors"
-              >
-                <Copy className="h-4 w-4" />
-                Vystavit ze šablony
-              </ButtonLink>
-              <ButtonLink
-                href="/invoices"
-                variant="ghost"
-                className="flex items-center gap-2 text-primary hover:bg-surface-strong aria-[current=page]:bg-surface-muted rounded-md px-2 py-1 transition-colors"
-              >
-                <Receipt className="h-4 w-4" />
-                Vystavené
-              </ButtonLink>
-              {!isLocalUser && (
-                <ButtonLink
-                  href="/received-invoices"
-                  variant="ghost"
-                  className="flex items-center gap-2 text-primary hover:bg-surface-strong aria-[current=page]:bg-surface-muted rounded-md px-2 py-1 transition-colors"
-                >
-                  <Download className="h-4 w-4" />
-                  Přijaté
-                </ButtonLink>
-              )}
-
-              <ButtonLink
-                href="/xml-export"
-                variant="ghost"
-                className="flex items-center gap-2 text-primary hover:bg-surface-strong aria-[current=page]:bg-surface-muted rounded-md px-2 py-1 transition-colors"
-              >
-                <FileText className="h-4 w-4" />
-                Export XML
-              </ButtonLink>
-              <ButtonLink
-                href="/contacts"
-                variant="ghost"
-                className="flex items-center gap-2 text-primary hover:bg-surface-strong aria-[current=page]:bg-surface-muted rounded-md px-2 py-1 transition-colors"
-              >
-                <Users className="h-4 w-4" />
-                Kontakty
-              </ButtonLink>
+            <div className="hidden md:flex justify-center items-center gap-1">
+              {[...invoiceItems, contacts].map((item) => (
+                <MenuLink
+                  key={item.href}
+                  item={item}
+                  className="px-1.5 text-primary lg:px-2 max-lg:[&_svg]:hidden"
+                />
+              ))}
 
               <ThemeToggle className="ml-3 rounded-full" />
               <UserDropdownMenu />

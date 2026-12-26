@@ -7,6 +7,7 @@ import {
   leaveOldDatabase,
   openButton,
   origin,
+  reach,
   serveFrontend,
   stayOnDevice
 } from './localDatabasePages'
@@ -194,4 +195,81 @@ test('stays in the details without an address to return to', async ({
   await field(page, 'Jméno').fill(newClient)
   await button(page, 'Přidat kontakt').click()
   await expect(page).toHaveURL(`${origin}/contacts`)
+})
+
+const phone = { width: 375, height: 667 }
+const openMenu = async (page: Page) => {
+  await button(page, 'Otevřít menu').click()
+  return page.getByRole('dialog', { name: 'Menu' })
+}
+const markedItems = (page: Page) =>
+  page.locator('header a[aria-current=page]:visible').allInnerTexts()
+
+test('the phone menu holds every section and closes after a choice', async ({
+  page
+}) => {
+  await page.setViewportSize(phone)
+  await openStoredDatabase(page)
+  const menu = await openMenu(page)
+  const items = menu.getByRole('link')
+  expect(await items.allInnerTexts()).toEqual([
+    'Vystavit fakturu',
+    'Vystavit ze šablony',
+    'Faktury',
+    'Export XML',
+    'Kontakty',
+    'Moje fakturační údaje',
+    'Lokální databáze\nfirma',
+    'Blog'
+  ])
+  for (const item of await items.all()) {
+    expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  }
+  await expect(button(page, 'Zavřít')).toBeVisible()
+
+  await link(page, 'Kontakty').click()
+  await expect(menu).toBeHidden()
+  await expect(page).toHaveURL(`${origin}/contacts`)
+  await (await openMenu(page)).getByRole('link', { name: 'Kontakty' }).click()
+  await expect(menu).toBeHidden()
+})
+
+test('the phone menu works with a keyboard only', async ({ page }) => {
+  await page.setViewportSize(phone)
+  await openStoredDatabase(page)
+  const opener = button(page, 'Otevřít menu')
+  await reach(page, opener)
+  await page.keyboard.press('Enter')
+  const menu = page.getByRole('dialog', { name: 'Menu' })
+  await expect(menu).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+  await expect(opener).toBeFocused()
+
+  await page.keyboard.press('Enter')
+  await reach(page, link(page, 'Export XML'))
+  await page.keyboard.press('Enter')
+  await expect(menu).toBeHidden()
+  await expect(page).toHaveURL(`${origin}/xml-export`)
+})
+
+test('the menu marks the open section', async ({ page }) => {
+  await leaveOldDatabase(page, await createOldDatabase(['2026-001']))
+  for (const [path, marked] of [
+    ['/', 'Faktury'],
+    ['/invoices', 'Faktury'],
+    ['/invoices/shared-0', 'Faktury'],
+    ['/invoices/shared-0/edit', 'Faktury'],
+    ['/contacts', 'Kontakty'],
+    ['/contacts/alfa', 'Kontakty'],
+    ['/xml-export', 'Export XML'],
+    ['/new-invoice', 'Vystavit fakturu'],
+    ['/new-invoice?fromTemplate=true', 'Vystavit ze šablony']
+  ]) {
+    await page.goto(origin + path)
+    await expect.poll(() => markedItems(page), path).toEqual([marked])
+  }
+  await page.goto(`${origin}/my-details`)
+  await expect(link(page, 'Faktury')).toBeVisible()
+  expect(await markedItems(page)).toEqual([])
 })
