@@ -170,7 +170,9 @@ test('asks to save the phrase and lets the user leave it for later', async ({
   await expect(reminder).toBeHidden()
   await button(page, 'Přeskočit').click()
   await expect(page).toHaveURL(`${origin}/invoices`)
-  await expect(page.getByLabel('Rok')).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Faktury' })
+  ).toBeVisible()
 })
 
 for (const [title, dic] of [

@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test'
 import {
   client,
   createDatabase,
+  createInvoice,
   createOldDatabase,
   importDatabase,
   leaveOldDatabase,
@@ -345,4 +346,104 @@ test('every page has its own heading, title and focus', async ({ page }) => {
   await expectPage('Kontakty')
   await button(page, 'Nový kontakt').click()
   await expect(page).toHaveTitle('Nový kontakt – Faktorio')
+})
+
+test('empty lists offer the first step', async ({ context, page }) => {
+  await createDatabase(page, 'firma')
+  await link(page, 'Faktury').click()
+  await expect(page.getByText('Zatím tu nejsou žádné faktury.')).toBeVisible()
+  for (const control of [
+    page.getByRole('textbox'),
+    page.getByLabel('Rok'),
+    button(page, 'Stáhnout'),
+    page.getByRole('table')
+  ]) {
+    await expect(control).toHaveCount(0)
+  }
+  await link(page, 'Vystavit první fakturu').click()
+  await expect(page).toHaveURL(`${origin}/new-invoice`)
+
+  await link(page, 'Kontakty').click()
+  await expect(page.getByText('Zatím tu nejsou žádné kontakty.')).toBeVisible()
+  await expect(page.getByRole('table')).toHaveCount(0)
+  const other = await context.newPage()
+  await other.goto(`${origin}/contacts`)
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    button(page, 'Importovat z CSV').click()
+  ])
+  await chooser.setFiles({
+    name: 'kontakty.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`name,city\n${newClient},Brno`)
+  })
+  await expect(link(page, newClient)).toBeVisible()
+  await expect(link(other, newClient)).toBeVisible({ timeout: 15_000 })
+  await expect(other.getByText('Zatím tu nejsou')).toHaveCount(0)
+})
+
+test('the first invoice from another tab replaces the empty list', async ({
+  context,
+  page
+}) => {
+  await openStoredDatabase(page)
+  await expect(page.getByText('Zatím tu nejsou žádné faktury.')).toBeVisible()
+  await createInvoice(await context.newPage(), '2026-001')
+  await expect(link(page, '2026-001')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByLabel('Rok')).toBeVisible()
+})
+
+test('a list without a result offers the way back', async ({ page }) => {
+  await leaveOldDatabase(page, await createOldDatabase(['2025-001']))
+  const thisYear = new Date().getFullYear()
+  await page.goto(`${origin}/invoices?year=${thisYear - 1}`)
+  await expect(
+    page.getByText(`V roce ${thisYear - 1} nejsou žádné faktury.`)
+  ).toBeVisible()
+  await button(page, 'Zobrazit všechny roky').click()
+  await expect(link(page, '2025-001')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+
+  await page.getByRole('textbox').fill('nic takového')
+  await expect(page.getByText('Hledání nic nenašlo.')).toBeVisible()
+  await button(page, 'Zrušit hledání').click()
+  await expect(link(page, '2025-001')).toBeVisible()
+  await expect(page.getByRole('textbox')).toHaveValue('')
+
+  await page.goto(`${origin}/contacts/new`)
+  await field(page, 'Jméno').fill(newClient)
+  await button(page, 'Přidat kontakt').click()
+  await link(page, `Faktury pro ${newClient}`).click()
+  await expect(
+    page.getByText('Tento kontakt nemá žádné faktury.')
+  ).toBeVisible()
+  await button(page, 'Zrušit filtr kontaktu').click()
+  await expect(link(page, '2025-001')).toBeVisible()
+})
+
+test('contacts fit a phone', async ({ page }) => {
+  await page.setViewportSize(phone)
+  await openStoredDatabase(page)
+  const longName = 'Velmidlouhýnázevfirmybezmezerkterýsenevejde s.r.o.'
+  await page.goto(`${origin}/contacts/new`)
+  await field(page, 'Jméno').fill(longName)
+  await field(page, 'Email').fill(`${'dlouhy'.repeat(8)}@firma.example`)
+  await button(page, 'Přidat kontakt').click()
+  for (const name of [client, longName]) {
+    for (const target of [link(page, name), link(page, `Faktury pro ${name}`)]) {
+      const { x, width, height } = (await target.boundingBox())!
+      expect(x).toBeGreaterThanOrEqual(0)
+      expect(x + width).toBeLessThanOrEqual(phone.width)
+      expect(height).toBeGreaterThanOrEqual(44)
+    }
+  }
+  const card = page.getByRole('listitem').filter({ hasText: client })
+  await expect(card.getByRole('definition')).toHaveText(['Brno'])
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    )
+  ).toBeLessThanOrEqual(0)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(page.getByRole('cell', { name: 'Brno', exact: true })).toBeVisible()
 })

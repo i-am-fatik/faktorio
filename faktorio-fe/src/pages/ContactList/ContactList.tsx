@@ -20,7 +20,10 @@ import {
 import { useDb } from '@/lib/local-db/DbContext'
 import { seenInvoicesContext } from '@/lib/local-db/seenInvoices'
 import { returnAddress } from '@/lib/returnAddress'
-import { trpcClient } from '@/lib/trpcClient'
+import { trpcClient, type RouterOutputs } from '@/lib/trpcClient'
+import { EmptyList } from '@/components/EmptyList'
+import { useIsPhone } from '@/hooks/useIsPhone'
+import { cn } from '@/lib/utils'
 import { zodResolver } from '@/lib/zodResolver'
 import { isUndefined, mapValues, omitBy, pick } from 'lodash-es'
 import {
@@ -301,12 +304,6 @@ export const ContactList = () => {
     }
   }
 
-  // Handle contact link click
-  const handleContactClick = (e: React.MouseEvent, contactId: string) => {
-    e.preventDefault()
-    navigate(`/contacts/${contactId}`)
-  }
-
   const csvFormatExample = `id,name,street,street2,city,zip,country,registration_no,vat_no,bank_account,iban,web,variable_symbol,full_name,phone,email,email_copy,private_note,type,due,currency,language
 Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ123456789,https://example.com,VS123,John Doe Company Ltd,+420123456789,contact@example.com,copy@example.com,Some notes,client,14,CZK,cs`
 
@@ -542,8 +539,21 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
       <PageHeading title={title} className="mb-4">
         Kontakty
       </PageHeading>
+      <input
+        type="file"
+        ref={fileInputRef}
+        accept=".csv"
+        className="hidden"
+        onChange={handleCsvImport}
+        disabled={isImporting}
+      />
       {/* Add Client Button - Outside of dialogs */}
-      <div className="flex gap-2 mb-4">
+      <div
+        className={cn(
+          'flex gap-2 mb-4',
+          !contactsQuery.data?.length && 'hidden'
+        )}
+      >
         <Button variant={'default'} onClick={handleAddClientClick}>
           Nový kontakt
         </Button>
@@ -567,14 +577,6 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <input
-            type="file"
-            ref={fileInputRef}
-            accept=".csv"
-            className="hidden"
-            onChange={handleCsvImport}
-            disabled={isImporting}
-          />
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -686,54 +688,121 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
       )}
 
       <SpinnerContainer loading={contactsQuery.isLoading}>
-        <Table>
-          {(contactsQuery.data?.length ?? 0) > 1 && (
-            <TableCaption>Celkem {contactsQuery.data?.length}</TableCaption>
-          )}
-          <TableHeader>
-            <TableRow>
-              <TableHead>Jméno</TableHead>
-              <TableHead>Adresa</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>IČO</TableHead>
-              <TableHead>DIČ</TableHead>
-              <TableHead className="text-right">Faktury</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {contactsQuery.data?.map((contact) => (
-              <TableRow key={contact.id}>
-                <TableCell className="font-medium">
-                  <Link
-                    onClick={(e) => handleContactClick(e, contact.id)}
-                    href={`/contacts/${contact.id}`}
-                    className="inline-flex items-center gap-2"
-                  >
-                    <ContactFavicon website={contact.web} />
-                    {contact.name}
-                  </Link>
-                </TableCell>
-                <TableCell>
-                  {contact.street}, {contact.city}
-                </TableCell>
-                <TableCell>{contact.main_email}</TableCell>
-                <TableCell>{contact.registration_no}</TableCell>
-                <TableCell className="text-right">{contact.vat_no}</TableCell>
-                <TableCell className="text-right">
-                  <Link
-                    href={`/invoices?${new URLSearchParams({ contactId: contact.id })}`}
-                    aria-label={`Faktury pro ${contact.name}`}
-                    className="inline-flex items-center gap-1 whitespace-nowrap text-primary underline-offset-4 hover:underline"
-                  >
-                    <FileTextIcon className="h-4 w-4" />
-                    Zobrazit faktury
-                  </Link>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        {contactsQuery.isLoadingError ? (
+          <EmptyList text="Kontakty se nepodařilo načíst.">
+            <Button onClick={() => contactsQuery.refetch()}>
+              Zkusit znovu
+            </Button>
+          </EmptyList>
+        ) : contactsQuery.data?.length === 0 ? (
+          <EmptyList text="Zatím tu nejsou žádné kontakty. Kontakt je odběratel, kterému vystavujete faktury.">
+            <Button onClick={handleAddClientClick}>Nový kontakt</Button>
+            <Button
+              variant="ghost"
+              disabled={isImporting}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {isImporting ? 'Importuji...' : 'Importovat z CSV'}
+            </Button>
+          </EmptyList>
+        ) : (
+          <ContactRecords contacts={contactsQuery.data ?? []} />
+        )}
       </SpinnerContainer>
     </div>
+  )
+}
+
+type Contact = RouterOutputs['contacts']['all'][number]
+
+const addressOf = ({ street, city }: Contact) =>
+  [street, city].filter(Boolean).join(', ')
+
+const ContactLink = ({ contact }: { contact: Contact }) => (
+  <Link
+    href={`/contacts/${contact.id}`}
+    className="inline-flex max-w-full items-center gap-2 max-md:min-h-11 max-md:text-lg max-md:font-semibold"
+  >
+    <ContactFavicon website={contact.web} />
+    <span className="break-words">{contact.name}</span>
+  </Link>
+)
+
+const ContactInvoicesLink = ({ contact }: { contact: Contact }) => (
+  <Link
+    href={`/invoices?${new URLSearchParams({ contactId: contact.id })}`}
+    aria-label={`Faktury pro ${contact.name}`}
+    className="inline-flex items-center gap-1 whitespace-nowrap text-primary underline-offset-4 hover:underline max-md:min-h-11"
+  >
+    <FileTextIcon className="h-4 w-4" />
+    Zobrazit faktury
+  </Link>
+)
+
+const ContactRecords = ({ contacts }: { contacts: Contact[] }) => {
+  const isPhone = useIsPhone()
+  if (isPhone) {
+    return (
+      <ul className="list-none space-y-3">
+        {contacts.map((contact) => (
+          <li
+            key={contact.id}
+            className="rounded-xl border border-line bg-surface p-4 shadow-sm"
+          >
+            <ContactLink contact={contact} />
+            <dl className="text-sm">
+              {[
+                ['Adresa', addressOf(contact)],
+                ['Email', contact.main_email],
+                ['IČO', contact.registration_no],
+                ['DIČ', contact.vat_no]
+              ].map(
+                ([label, value]) =>
+                  value && (
+                    <div key={label} className="flex gap-3 py-0.5">
+                      <dt className="w-14 shrink-0 text-fg-muted">{label}</dt>
+                      <dd className="break-words">{value}</dd>
+                    </div>
+                  )
+              )}
+            </dl>
+            <ContactInvoicesLink contact={contact} />
+          </li>
+        ))}
+      </ul>
+    )
+  }
+  return (
+    <Table>
+      {contacts.length > 1 && (
+        <TableCaption>Celkem {contacts.length}</TableCaption>
+      )}
+      <TableHeader>
+        <TableRow>
+          <TableHead>Jméno</TableHead>
+          <TableHead>Adresa</TableHead>
+          <TableHead>Email</TableHead>
+          <TableHead>IČO</TableHead>
+          <TableHead>DIČ</TableHead>
+          <TableHead className="text-right">Faktury</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {contacts.map((contact) => (
+          <TableRow key={contact.id}>
+            <TableCell className="font-medium">
+              <ContactLink contact={contact} />
+            </TableCell>
+            <TableCell>{addressOf(contact)}</TableCell>
+            <TableCell>{contact.main_email}</TableCell>
+            <TableCell>{contact.registration_no}</TableCell>
+            <TableCell className="text-right">{contact.vat_no}</TableCell>
+            <TableCell className="text-right">
+              <ContactInvoicesLink contact={contact} />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   )
 }

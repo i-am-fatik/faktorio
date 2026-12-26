@@ -20,7 +20,7 @@ test('submits the reported invoicing details with a default bank account', async
   await page.getByRole('textbox', { name: 'Potvrzení hesla' }).fill('test123')
   await page.getByRole('button', { name: 'Zaregistrovat se' }).click()
 
-  await expect(page.getByText('Žádné faktury k zobrazení.')).toBeVisible({
+  await expect(page.getByText('Zatím tu nejsou žádné faktury.')).toBeVisible({
     timeout: 30_000
   })
 

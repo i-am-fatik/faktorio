@@ -39,7 +39,7 @@ test('smoke', async ({ page }) => {
   // Expect successful registration navigation to the homepage
   // await expect(page).toHaveURL(url + '/') // TODO fix url when user is not searching
 
-  await expect(page.getByText('Žádné faktury k zobrazení.')).toBeVisible({
+  await expect(page.getByText('Zatím tu nejsou žádné faktury.')).toBeVisible({
     timeout: 30000
   })
 
@@ -210,10 +210,7 @@ test.afterEach(async ({ page }) => {
   // For now, assume the user is still logged in from the 'smoke' test.
 
   // Click on the user profile icon to open the dropdown menu (desktop version)
-  await page
-    .locator('.hidden.sm\\:flex')
-    .getByLabel('Uživatelský profil')
-    .click()
+  await page.getByRole('button', { name: 'Uživatelský profil' }).click()
 
   // Click on the "Přihlašovací údaje" menu item
   await page.getByRole('menuitem', { name: 'Přihlašovací údaje' }).click()

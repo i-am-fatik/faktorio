@@ -13,7 +13,8 @@ import { useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { ButtonLink } from '@/components/ui/link'
-import { PageHeading } from '@/components/PageHeading'
+import { focusPageHeading, PageHeading } from '@/components/PageHeading'
+import { EmptyList } from '@/components/EmptyList'
 import { useQueryParamState } from './useQueryParamState'
 import { MarkAsPaidDialog } from './MarkAsPaidDialog'
 import { InvoiceNotices } from '@/components/InvoiceNotices'
@@ -81,6 +82,21 @@ export function InvoiceListPage() {
   }
 
   const invoices = q.data ?? []
+  const isEmpty = q.data?.length === 0
+  const anyInvoiceQuery = trpcClient.invoices.listInvoices.useQuery(
+    { limit: 1 },
+    { enabled: isEmpty }
+  )
+  const isDatabaseEmpty = isEmpty && anyInvoiceQuery.data?.length === 0
+
+  const showAllYears = () => {
+    setYear('all')
+    focusPageHeading()
+  }
+  const cancelSearch = () => {
+    setSearch('')
+    focusPageHeading()
+  }
 
   // Define handler functions to pass to InvoiceTable
   const prepareInvoiceDeletion = (id: string) => {
@@ -94,6 +110,19 @@ export function InvoiceListPage() {
   const handleMarkAsUnpaid = async (id: string) => {
     await markAsUnpaidMutation.mutateAsync({ id, paidOn: null })
     // Refetch happens via the mutation's onSuccess
+  }
+
+  if (isDatabaseEmpty) {
+    return (
+      <>
+        <PageHeading title="Faktury" className="m-4" />
+        <EmptyList text="Zatím tu nejsou žádné faktury.">
+          <ButtonLink href="/new-invoice" variant="default">
+            Vystavit první fakturu
+          </ButtonLink>
+        </EmptyList>
+      </>
+    )
   }
 
   return (
@@ -157,15 +186,35 @@ export function InvoiceListPage() {
         />
       </div>
       <InvoiceNotices />
-      <IssuedInvoiceTable
-        invoices={invoices}
-        isLoading={q.isLoading}
-        prepareDeletion={prepareInvoiceDeletion}
-        onMarkAsPaid={handleOpenMarkAsPaidDialog}
-        onMarkAsUnpaid={handleMarkAsUnpaid}
-        showTotals={true}
-        year={selectedYear}
-      />
+      {q.isLoadingError ? (
+        <EmptyList text="Faktury se nepodařilo načíst.">
+          <Button onClick={() => q.refetch()}>Zkusit znovu</Button>
+        </EmptyList>
+      ) : !isEmpty || anyInvoiceQuery.isLoading ? (
+        <IssuedInvoiceTable
+          invoices={invoices}
+          isLoading={q.isLoading || isEmpty}
+          prepareDeletion={prepareInvoiceDeletion}
+          onMarkAsPaid={handleOpenMarkAsPaidDialog}
+          onMarkAsUnpaid={handleMarkAsUnpaid}
+          showTotals={true}
+          year={selectedYear}
+        />
+      ) : search ? (
+        <EmptyList text="Hledání nic nenašlo.">
+          <Button variant="outline" onClick={cancelSearch}>
+            Zrušit hledání
+          </Button>
+        </EmptyList>
+      ) : selectedYear !== null ? (
+        <EmptyList text={`V roce ${selectedYear} nejsou žádné faktury.`}>
+          <Button variant="outline" onClick={showAllYears}>
+            Zobrazit všechny roky
+          </Button>
+        </EmptyList>
+      ) : (
+        <EmptyList text="Tento kontakt nemá žádné faktury." />
+      )}
 
       {markAsPaidInvoice && (
         <MarkAsPaidDialog

@@ -236,13 +236,13 @@ test('exports invoices beyond the first 100 displayed rows', async ({
   expect(state.listInputs.some((input) => input.limit === null)).toBe(true)
 })
 
-test('disables downloads when the invoice list is empty', async ({ page }) => {
+test('offers no download when there are no invoices', async ({ page }) => {
   await setup(page, [])
   await page.goto(`${url}/invoices`)
-  await expect(page.getByText('Žádné faktury k zobrazení.')).toBeVisible()
+  await expect(page.getByText('Zatím tu nejsou žádné faktury.')).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Stáhnout', exact: true })
-  ).toBeDisabled()
+  ).toHaveCount(0)
 })
 
 test('allows retrying after generation fails without downloading a partial PDF', async ({

@@ -447,7 +447,9 @@ test('leaves a local database that was deleted in another tab', async ({
 }) => {
   await leaveOldDatabase(page, await createOldDatabase())
   await page.goto(`${origin}/invoices`)
-  await expect(page.getByLabel('Rok')).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Faktury' })
+  ).toBeVisible()
   const other = await context.newPage()
   await other.goto(`${origin}/local-dbs`)
   await deleteDatabase(other)
@@ -473,7 +475,9 @@ test('opens a database for a user with a stored name and for one without', async
     await expect(page.locator('main input')).toHaveCount(0)
     await openButton(page, databaseName).click()
     await expect(page).toHaveURL(`${origin}/invoices`)
-    await expect(page.getByLabel('Rok')).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: 'Faktury' })
+    ).toBeVisible()
   }
   await closeAndOpen()
   expect(await readUser(page)).toMatchObject({ id, name })
@@ -582,7 +586,9 @@ const addClosedDatabase = async (page: Page) => {
   await page.waitForURL(`${origin}/start/phrase`)
   await page.goto(`${origin}/local-dbs`)
   await openButton(page, databaseName).click()
-  await expect(page.getByLabel('Rok')).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Faktury' })
+  ).toBeVisible()
   await page.goto(`${origin}/local-dbs`)
   await expect(openDatabaseHeading(page, databaseName)).toBeVisible()
 }
@@ -830,7 +836,7 @@ test('asks to save the phrase of a new database until the user confirms it', asy
   await expect(phrase).toBeHidden()
 
   await page.goto(`${origin}/contacts`)
-  await expect(page.getByText('Nový kontakt').first()).toBeVisible()
+  await expect(page.getByText('Zatím tu nejsou žádné kontakty.')).toBeVisible()
   await expect(reminder).toBeHidden()
   await page.goto(`${origin}/local-dbs`)
   await page.getByRole('button', { name: 'Zobrazit obnovovací frázi' }).click()
@@ -854,7 +860,9 @@ test('asks for the phrase of an old database and keeps it next to a new one', as
   await createDatabase(page, 'druha')
   await expect(phrase).not.toHaveText(words)
   await openButton(page, databaseName).click()
-  await expect(page.getByLabel('Rok')).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Faktury' })
+  ).toBeVisible()
   await page.goto(`${origin}/local-dbs`)
   await expect(openDatabaseHeading(page, databaseName)).toBeVisible()
   await expect(phrase).toHaveText(words)
@@ -965,7 +973,9 @@ test('says that an open invoice was deleted in another tab', async ({
     timeout: 15_000
   })
   await page.getByRole('link', { name: 'Přejít na seznam faktur' }).click()
-  await expect(page.getByLabel('Rok')).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Faktury' })
+  ).toBeVisible()
 })
 
 test('keeps registry data together when another tab saves', async ({
@@ -1021,7 +1031,9 @@ test('keeps invoice forms open when the last contact is deleted', async ({
 test('opens an old database that was never written to', async ({ page }) => {
   await leaveOldDatabase(page, [])
   await page.goto(`${origin}/invoices`)
-  await expect(page.getByLabel('Rok')).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Faktury' })
+  ).toBeVisible()
 })
 
 test('leads to the local databases instead of accounts on a server', async ({
@@ -1053,7 +1065,9 @@ test('shows the invoices of an open database at the start', async ({
 }) => {
   await leaveOldDatabase(page, [])
   await page.goto(origin)
-  await expect(page.getByLabel('Rok')).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Faktury' })
+  ).toBeVisible()
   await expect(page).toHaveURL(`${origin}/`)
 })
 
@@ -1139,7 +1153,9 @@ test('works in one tab when the browser cannot share a database between tabs', a
 test('leaves the session of another tab alone', async ({ context, page }) => {
   await leaveOldDatabase(page, await createOldDatabase())
   await page.goto(`${origin}/invoices`)
-  await expect(page.getByLabel('Rok')).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Faktury' })
+  ).toBeVisible()
   const other = await context.newPage()
   await other.goto(`${origin}/robots.txt`)
   await other.evaluate(() => {
@@ -1160,7 +1176,9 @@ test('leaves a local database deleted while it opens', async ({
 }) => {
   await leaveOldDatabase(page, await createOldDatabaseWithInvoices(1500))
   await page.goto(`${origin}/invoices`)
-  await expect(page.getByLabel('Rok')).toBeVisible({ timeout: 30_000 })
+  await expect(
+    page.getByRole('heading', { name: 'Faktury' })
+  ).toBeVisible({ timeout: 30_000 })
   const other = await context.newPage()
   await other.goto(`${origin}/local-dbs`)
   await expect(databaseMenu(other, databaseName)).toBeVisible()

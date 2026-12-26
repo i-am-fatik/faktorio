@@ -3,6 +3,9 @@ import { cn } from '@/lib/utils'
 
 let isFirstPage = true
 
+export const focusPageHeading = () =>
+  document.querySelector<HTMLElement>('main h1')?.focus()
+
 export const PageHeading = ({
   title,
   children = title,
