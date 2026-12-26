@@ -332,6 +332,7 @@ export const NewInvoicePage = () => {
 
   const [_location, navigate] = useLocation()
   const createInvoice = trpcClient.invoices.create.useMutation()
+  const { invoices } = trpcClient.useUtils()
 
   const formValues = form.watch()
   const invoiceItems = form.watch('items')
@@ -633,6 +634,7 @@ export const NewInvoicePage = () => {
               }))
             })
 
+            void invoices.listInvoices.reset()
             navigate(`/invoices/${newInvoiceId}`)
           })}
         >

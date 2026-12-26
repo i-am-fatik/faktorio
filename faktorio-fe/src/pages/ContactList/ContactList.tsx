@@ -179,6 +179,7 @@ export const ContactList = () => {
     defaultValues: defaults
   })
 
+  const openings = useRef(0)
   const filledFromRegistry = useRef<string[]>([])
   const handleCompanyDataFetched = (
     data: RegistryCompanyData,
@@ -198,12 +199,15 @@ export const ContactList = () => {
     const registrationNo = form.getValues('registration_no')
     if (!isValidRegistrationNo(registrySource, registrationNo)) return
 
+    const opening = openings.current
+    const isStillOpen = () => openings.current === opening
     setIsLoadingRegistry(true)
     try {
       const registryData = await fetchCompanyFromRegistry(
         registrySource,
         registrationNo ?? ''
       )
+      if (!isStillOpen()) return
       handleCompanyDataFetched(registryData, form)
       filledFromRegistry.current = Object.keys(
         omitBy(registryData, isUndefined)
@@ -212,12 +216,13 @@ export const ContactList = () => {
         `Údaje z ${registryLabels[registrySource]} byly úspěšně načteny`
       )
     } catch (error) {
+      if (!isStillOpen()) return
       console.error('Registry fetch error:', error)
       toast.error(
         `Nepodařilo se načíst údaje z ${registryLabels[registrySource]}`
       )
     } finally {
-      setIsLoadingRegistry(false)
+      if (isStillOpen()) setIsLoadingRegistry(false)
     }
   }
 
@@ -225,11 +230,13 @@ export const ContactList = () => {
   useEffect(() => {
     const isAlreadyOpen = openContactId.current === params.contactId
     openContactId.current = contactsQuery.data && params.contactId
+    if (!isAlreadyOpen) {
+      openings.current += 1
+      filledFromRegistry.current = []
+      setIsLoadingRegistry(false)
+    }
     // Only run this effect when contactId changes and we have data
     if (params.contactId && contactsQuery.data) {
-      if (!isAlreadyOpen) {
-        filledFromRegistry.current = []
-      }
       if (params.contactId === 'new') {
         if (isAlreadyOpen) {
           return
@@ -278,6 +285,7 @@ export const ContactList = () => {
       // No contactId in URL, close both dialogs
       setEditDialogOpen(false)
       setNewDialogOpen(false)
+      setShowDeleteDialog(false)
     }
   }, [params.contactId, contactsQuery.data, navigate, editForm, newForm])
 
@@ -310,7 +318,8 @@ export const ContactList = () => {
     setNewDialogOpen(isOpen)
 
     if (!isOpen && params.contactId === 'new') {
-      navigate(returnAddress() ?? '/contacts')
+      const next = returnAddress()
+      navigate(next ?? '/contacts', { replace: next !== null })
     }
   }
 
@@ -468,6 +477,8 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
   // Handle form submission for creating a new contact
   const handleCreateSubmit = async (values: ContactFormSchema) => {
     const id = createId()
+    const next = returnAddress()
+    const opening = openings.current
     await create.mutateAsync({
       ...values,
       id,
@@ -475,16 +486,17 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
       main_email: values.main_email || null
     })
     const refreshPromise = contactsQuery.refetch()
+    if (openings.current !== opening) return
+    opener.current = null
     setNewDialogOpen(false)
 
-    const next = returnAddress()
     if (next) {
       await refreshPromise
       if (keptInvoice.current) {
         keptInvoice.current.values.client_contact_id = id
         keptInvoice.current.values.language = values.language ?? 'cs'
       }
-      navigate(next)
+      navigate(next, { replace: true })
       return
     }
     navigate('/contacts')
@@ -502,9 +514,11 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
         deleteInvoices: true
       })
       contactsQuery.refetch()
+      opener.current = null
       setEditDialogOpen(false)
       setShowDeleteDialog(false)
       navigate('/contacts')
+      deleteWithInvoices.reset()
     }
   }
 
@@ -547,7 +561,9 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
     contactId &&
     contactId !== 'new' &&
     contactsQuery.data?.every(({ id }) => id !== contactId)
-  if (isMissing && deleteWithInvoices.isIdle) {
+  const isBeingDeleted =
+    deleteWithInvoices.isPending || deleteWithInvoices.isSuccess
+  if (isMissing && !isBeingDeleted) {
     return (
       <MissingPage
         title="Kontakt neexistuje"

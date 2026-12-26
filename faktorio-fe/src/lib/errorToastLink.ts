@@ -4,6 +4,9 @@ import { observable } from '@trpc/server/observable'
 import { toast } from 'sonner'
 import { AppRouter } from 'faktorio-api/src/trpcRouter'
 
+export const isMissingRecord = ({ message }: { message: string }) =>
+  message.endsWith(' not found')
+
 let unauthorizedHandled = false
 
 /**
@@ -55,9 +58,7 @@ export const errorToastLink: TRPCLink<AppRouter> = () => {
     return observable((observer) => {
       const unsubscribe = next(op).subscribe({
         error(err) {
-          const isExplained =
-            op.context.explainsMissing && err.message.endsWith(' not found')
-          if (!isExplained) {
+          if (!op.context.explainsMissing || !isMissingRecord(err)) {
             toast.error(
               err.name === 'TRPCClientError'
                 ? err.message

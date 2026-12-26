@@ -83,11 +83,14 @@ export function InvoiceListPage() {
 
   const invoices = q.data ?? []
   const isEmpty = q.data?.length === 0
+  const isFiltered = Boolean(search || selectedYear || contactId)
   const anyInvoiceQuery = trpcClient.invoices.listInvoices.useQuery(
     { limit: 1 },
-    { enabled: isEmpty }
+    { enabled: isEmpty && isFiltered }
   )
-  const isDatabaseEmpty = isEmpty && anyInvoiceQuery.data?.length === 0
+  const isDatabaseEmpty =
+    isEmpty && (!isFiltered || anyInvoiceQuery.data?.length === 0)
+  const isCheckingDatabase = isEmpty && anyInvoiceQuery.isLoading
 
   const showAllYears = () => {
     setYear('all')
@@ -190,10 +193,10 @@ export function InvoiceListPage() {
         <EmptyList text="Faktury se nepodařilo načíst.">
           <Button onClick={() => q.refetch()}>Zkusit znovu</Button>
         </EmptyList>
-      ) : !isEmpty || anyInvoiceQuery.isLoading ? (
+      ) : !isEmpty || isCheckingDatabase ? (
         <IssuedInvoiceTable
           invoices={invoices}
-          isLoading={q.isLoading || isEmpty}
+          isLoading={q.isLoading || isCheckingDatabase}
           prepareDeletion={prepareInvoiceDeletion}
           onMarkAsPaid={handleOpenMarkAsPaidDialog}
           onMarkAsUnpaid={handleMarkAsUnpaid}

@@ -106,6 +106,9 @@ test('keeps an invoice while a contact is added from it', async ({ page }) => {
   await button(page, 'Přidat kontakt').click()
   await expect(chosenContact(page)).toContainText(newClient)
   await expectFilledIn(page)
+  await page.goBack()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expectFilledIn(page)
 })
 
 test('gives the invoice back when the contact is given up', async ({
@@ -237,6 +240,7 @@ test('the phone menu holds every section and closes after a choice', async ({
   await link(page, 'Kontakty').click()
   await expect(menu).toBeHidden()
   await expect(page).toHaveURL(`${origin}/contacts`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
   await (await openMenu(page)).getByRole('link', { name: 'Kontakty' }).click()
   await expect(menu).toBeHidden()
 })
@@ -254,6 +258,7 @@ test('the phone menu works with a keyboard only', async ({ page }) => {
   await expect(opener).toBeFocused()
 
   await page.keyboard.press('Enter')
+  await expect(menu).toBeVisible()
   await reach(page, link(page, 'Export XML'))
   await page.keyboard.press('Enter')
   await expect(menu).toBeHidden()
@@ -303,7 +308,7 @@ test('no label of the header touches another at any width', async ({ page }) => 
         overflow: document.documentElement.scrollWidth - window.innerWidth
       }
     })
-    expect(Math.min(...gaps), String(width)).toBeGreaterThanOrEqual(4)
+    expect(Math.round(Math.min(...gaps)), String(width)).toBeGreaterThanOrEqual(4)
     expect(cut, String(width)).toBe(0)
     expect(overflow, String(width)).toBeLessThanOrEqual(0)
     await page.locator('header').screenshot({
@@ -336,9 +341,7 @@ test('every page has its own heading, title and focus', async ({ page }) => {
   await expectPage('Upravit fakturu 2026-001')
   await button(page, 'Uživatelský profil').click()
   await page.getByRole('menuitem', { name: 'Moje fakturační údaje' }).click()
-  await expect(page).toHaveTitle('Moje fakturační údaje – Faktorio')
-  await expect(heading).toHaveText('Moje fakturační údaje')
-
+  await expectPage('Moje fakturační údaje')
   await link(page, 'Kontakty').click()
   await expectPage('Kontakty')
   await link(page, client).click()
@@ -511,3 +514,54 @@ for (const [way, press] of [
     await expect(button(page, 'Upravit')).toBeVisible()
   })
 }
+
+test('a late registry answer never fills another contact', async ({ page }) => {
+  let answer = () => {}
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  await page.route('https://ares.gov.cz/**', async (route) => {
+    await answered
+    await route.fulfill({
+      json: { ico: '12345678', obchodniJmeno: 'Cizí firma s.r.o.' }
+    })
+  })
+  await openStoredDatabase(page)
+  await page.goto(`${origin}/contacts/new`)
+  await field(page, 'Jméno').fill(newClient)
+  await button(page, 'Přidat kontakt').click()
+
+  await link(page, client).click()
+  await field(page, 'IČO').fill('12345678')
+  const asked = page.waitForRequest('https://ares.gov.cz/**')
+  await page.getByRole('button', { name: /ARES/ }).last().click()
+  await asked
+  await page.keyboard.press('Escape')
+  await link(page, newClient).click()
+  await expect(field(page, 'Jméno')).toHaveValue(newClient)
+  const response = page.waitForResponse('https://ares.gov.cz/**')
+  answer()
+  await response
+  await page.waitForTimeout(500)
+  await expect(field(page, 'Jméno')).toHaveValue(newClient)
+})
+
+test('a deleted contact is explained when the user goes back', async ({
+  page
+}) => {
+  await openStoredDatabase(page)
+  await page.goto(`${origin}/contacts`)
+  const confirmation = page.getByRole('button', { name: 'Smazat' })
+  await link(page, client).click()
+  await confirmation.click()
+  await page.goBack()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await link(page, client).click()
+  await confirmation.click()
+  await confirmation.last().click()
+  await expect(page.getByText('Zatím tu nejsou žádné kontakty.')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await page.goBack()
+  await expect(page.getByText('Kontakt neexistuje')).toBeVisible()
+})

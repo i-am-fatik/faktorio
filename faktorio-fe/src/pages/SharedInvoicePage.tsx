@@ -74,8 +74,14 @@ export function SharedInvoicePage() {
     : null
   const qrCodeBase64 = useQRCodeBase64(qrPayload)
 
-  if (loading) return <div className="p-8 text-center">Načítání…</div>
-  if (error) return <div className="p-8 text-center text-danger">{error}</div>
+  if (loading || error) {
+    return (
+      <div className="p-8 text-center">
+        <PageHeading title="Sdílená faktura" className="mb-4" />
+        {error ? <p className="text-danger">{error}</p> : 'Načítání…'}
+      </div>
+    )
+  }
   if (!data) return null
 
   const baseFileName = `${snakeCase(invoice.your_name ?? '')}-${invoice.number}`

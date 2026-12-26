@@ -684,7 +684,7 @@ export const UserInvoicingDetails = () => {
     await showNewestStored()
     toast.success('Údaje byly úspěšně uloženy')
     const next = returnAddress()
-    if (next) navigate(next)
+    if (next) navigate(next, { replace: true })
   }
 
   const bankAccounts =

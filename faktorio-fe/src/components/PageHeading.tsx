@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
 
-let isFirstPage = true
+let headedAddress = globalThis.location?.pathname
 
 export const focusPageHeading = () =>
   document.querySelector<HTMLElement>('main h1')?.focus()
@@ -27,8 +27,9 @@ export const PageHeading = ({
     const isTyping = document.activeElement?.matches(
       'input, textarea, [role=dialog] *'
     )
-    if (!isFirstPage && !isTyping) heading.current?.focus()
-    isFirstPage = false
+    const isNewPage = headedAddress !== window.location.pathname
+    headedAddress = window.location.pathname
+    if (isNewPage && !isTyping) heading.current?.focus()
   }, [])
   return (
     <h1

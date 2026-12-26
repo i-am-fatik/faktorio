@@ -27,8 +27,9 @@ import {
 import { accountsOffered, useAuth } from '../lib/AuthContext'
 import { SyncStatus } from './SyncStatus'
 import { ThemeToggle } from './ThemeToggle'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'wouter'
+import { focusPageHeading } from './PageHeading'
 import { cn } from '@/lib/utils'
 import { useDb } from '../lib/local-db/DbContext'
 import { databaseTitle } from '../lib/local-db/localUser'
@@ -85,6 +86,16 @@ export const Header = () => {
   const { activeDbName } = useDb()
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [location, navigate] = useLocation()
+  const openedAt = useRef(location)
+  const rememberPage = (isOpen: boolean) => {
+    if (isOpen) openedAt.current = window.location.pathname
+  }
+  const focusOpenedPage = (event: Event) => {
+    if (openedAt.current !== window.location.pathname) {
+      event.preventDefault()
+      focusPageHeading()
+    }
+  }
   const [searchParams] = useSearchParams()
 
   // Check if this is a local user (from auth token in localStorage)
@@ -159,7 +170,7 @@ export const Header = () => {
   ]
 
   const UserDropdownMenu = () => (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={rememberPage}>
       <DropdownMenuTrigger asChild className="ml-3">
         {user?.pictureUrl ? (
           <button
@@ -181,7 +192,7 @@ export const Header = () => {
           </button>
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" onCloseAutoFocus={focusOpenedPage}>
         {isLocalUser && activeDbName ? (
           <>
             <DropdownMenuItem
@@ -276,6 +287,7 @@ export const Header = () => {
               <Sheet
                 open={isMenuOpen}
                 onOpenChange={(open) => {
+                  rememberPage(open)
                   setIsMenuOpen(open)
                 }}
               >
@@ -298,11 +310,7 @@ export const Header = () => {
                       setIsMenuOpen(false)
                     }
                   }}
-                  onCloseAutoFocus={(event) => {
-                    if (document.activeElement !== document.body) {
-                      event.preventDefault()
-                    }
-                  }}
+                  onCloseAutoFocus={focusOpenedPage}
                 >
                   <SheetTitle className="sr-only">Menu</SheetTitle>
                   <div className="divide-y">

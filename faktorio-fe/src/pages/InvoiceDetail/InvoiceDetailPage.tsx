@@ -13,7 +13,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { snakeCase } from 'lodash-es'
-import { Link, useLocation, useParams, useSearchParams } from 'wouter'
+import { useLocation, useParams, useSearchParams } from 'wouter'
+import { isMissingRecord } from '@/lib/errorToastLink'
+import { MissingInvoice } from '@/pages/invoice/ExistingInvoice'
 import { useEffect, useState } from 'react'
 import { trpcClient } from '@/lib/trpcClient'
 import { EnglishInvoicePDF } from './EnglishInvoicePDF'
@@ -101,15 +103,8 @@ export function useInvoiceQueryByUrlParam(): [
 // TODO here we currently only show the invoice PDF, but we should also show the invoice details
 export const InvoiceDetailPage = () => {
   const [invoice, invoiceQuery] = useInvoiceQueryByUrlParam()
-  if (invoiceQuery.isError) {
-    return (
-      <p>
-        Tato faktura už neexistuje.{' '}
-        <Link href="/invoices" className="underline">
-          Přejít na seznam faktur
-        </Link>
-      </p>
-    )
+  if (invoiceQuery.error && isMissingRecord(invoiceQuery.error)) {
+    return <MissingInvoice />
   }
 
   return (

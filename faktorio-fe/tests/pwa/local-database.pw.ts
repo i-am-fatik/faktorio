@@ -969,10 +969,10 @@ test('says that an open invoice was deleted in another tab', async ({
   const other = await context.newPage()
   await other.goto(`${origin}/invoices`)
   await deleteInvoice(other, '2026-001')
-  await expect(page.getByText('Tato faktura už neexistuje.')).toBeVisible({
+  await expect(page.getByText('Faktura neexistuje')).toBeVisible({
     timeout: 15_000
   })
-  await page.getByRole('link', { name: 'Přejít na seznam faktur' }).click()
+  await page.getByRole('link', { name: 'Přejít na faktury' }).click()
   await expect(
     page.getByRole('heading', { name: 'Faktury' })
   ).toBeVisible()
