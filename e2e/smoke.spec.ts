@@ -74,7 +74,7 @@ test('smoke', async ({ page }) => {
 
   // Step 2: Add a contact
   await page.goto(url + '/contacts')
-  await page.getByRole('button', { name: 'Přidat klienta' }).click()
+  await page.getByRole('button', { name: 'Nový kontakt' }).click()
 
   // Fill contact details (note: labels don't include asterisks)
   await page.getByLabel('Jméno', { exact: true }).fill('Test Client Ltd.')

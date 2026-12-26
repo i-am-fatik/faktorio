@@ -12,6 +12,8 @@ import { trpcClient } from '@/lib/trpcClient'
 import { useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
+import { ButtonLink } from '@/components/ui/link'
+import { PageHeading } from '@/components/PageHeading'
 import { useQueryParamState } from './useQueryParamState'
 import { MarkAsPaidDialog } from './MarkAsPaidDialog'
 import { InvoiceNotices } from '@/components/InvoiceNotices'
@@ -96,6 +98,16 @@ export function InvoiceListPage() {
 
   return (
     <>
+      <div className="m-4 flex items-center justify-between gap-2">
+        <PageHeading title="Faktury" />
+        <ButtonLink
+          href="/new-invoice"
+          variant="default"
+          className="md:hidden"
+        >
+          Vystavit fakturu
+        </ButtonLink>
+      </div>
       {contactId && (
         <div className="mx-4 mt-4 flex flex-wrap items-center gap-2 text-sm">
           <span>

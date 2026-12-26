@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/PageHeading'
 import { trpcClient } from '@/lib/trpcClient'
 
 import { ContactComboBox } from './ContactComboBox'
@@ -454,6 +455,7 @@ export const NewInvoicePage = () => {
   if (!invoicingDetails?.registration_no && !isDirty) {
     return (
       <div>
+        <PageHeading title="Nová faktura" className="mb-4" />
         <p>Nejprve si musíte vyplnit fakturační údaje</p>
         <ButtonLink
           className="mt-4"
@@ -469,6 +471,7 @@ export const NewInvoicePage = () => {
   if (contacts.length === 0 && !isDirty) {
     return (
       <div>
+        <PageHeading title="Nová faktura" className="mb-4" />
         <p>Ještě si musíte vytvořit aspoň jeden kontakt</p>
         <ButtonLink
           className="mt-4"
@@ -561,7 +564,7 @@ export const NewInvoicePage = () => {
 
       <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="flex items-center gap-3">
-          <h2>Nová faktura</h2>
+          <PageHeading title="Nová faktura" />
           <Button
             size="sm"
             variant="outline"

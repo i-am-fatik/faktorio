@@ -266,7 +266,7 @@ test('opens an empty database with a notice for a phrase the server does not kno
   await expect(second.getByText(serverHeldNothing)).toBeVisible()
   await expect(second.getByText('Otevřená databáze: druhe')).toBeVisible()
   await second.goto(`${origin}/contacts`)
-  await expect(second.getByText('Přidat klienta').first()).toBeVisible()
+  await expect(second.getByText('Nový kontakt').first()).toBeVisible()
   await expect(second.getByText(client)).toBeHidden()
 })
 
@@ -391,7 +391,7 @@ test('restores a database with a password only from its phrase and password', as
   await restoreDatabase(third.page, 'treti', phrase, defaultServer.url)
   await expect(third.page.getByText(serverHeldNothing)).toBeVisible()
   await third.page.goto(`${origin}/contacts`)
-  await expect(third.page.getByText('Přidat klienta').first()).toBeVisible()
+  await expect(third.page.getByText('Nový kontakt').first()).toBeVisible()
   await expect(contact(third.page, client)).toBeHidden()
 
   for (const { page, readWritten } of [first, second, third]) {

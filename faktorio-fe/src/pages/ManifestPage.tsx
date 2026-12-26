@@ -1,12 +1,14 @@
+import { PageHeading } from '@/components/PageHeading'
 import { PageShell } from './PageShell'
 
 export const ManifestPage = () => {
   return (
     <>
       <PageShell>
-        <h1 className="text-4xl font-bold tracking-tighter sm:text-5xl md:text-6xl">
-          Manifest
-        </h1>
+        <PageHeading
+          title="Manifest"
+          className="text-4xl tracking-tighter sm:text-5xl md:text-6xl"
+        />
         <div className='flex justify-center w-full'>
           <img
             src="/images/manifest-robot.webp"

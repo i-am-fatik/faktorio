@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/PageHeading'
 import { useEffect, useState, DragEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -404,7 +405,7 @@ export function ReceivedInvoicesPage() {
     <div className="space-y-4">
       <div className="m-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <h1 className="text-2xl font-bold">Přijaté faktury</h1>
+          <PageHeading title="Přijaté faktury" />
           {!showAddForm && (
             <Select
               value={selectedYear === null ? 'null' : selectedYear.toString()}

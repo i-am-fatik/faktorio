@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/PageHeading'
 import { ContactForm, optionalEmailSchema } from './ContactList/ContactForm'
 import { trpcClient, RouterInputs, RouterOutputs } from '@/lib/trpcClient'
 import { bankAccountInputSchema } from 'faktorio-api/src/zodDbSchemas'
@@ -849,7 +850,7 @@ export const UserInvoicingDetails = () => {
 
   return (
     <>
-      <h2>Moje fakturační údaje</h2>
+      <PageHeading title="Moje fakturační údaje" />
       <p className="text-xs text-muted-foreground">
         Zde zadejte údaje, které se budou zobrazovat na fakturách, které
         vytvoříte.

@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/PageHeading'
 import { useIsPhone } from '@/hooks/useIsPhone'
 import { useDb } from '@/lib/local-db/DbContext'
 import { seenInvoicesContext } from '@/lib/local-db/seenInvoices'
@@ -327,7 +328,7 @@ export const EditInvoicePage = () => {
 
   return (
     <div>
-      <h2 className="mb-5">Upravit fakturu {invoice.number}</h2>
+      <PageHeading title={`Upravit fakturu ${invoice.number}`} className="mb-5" />
 
       <Form {...form}>
         <form

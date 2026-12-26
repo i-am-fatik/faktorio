@@ -1,9 +1,11 @@
+import { PageHeading } from '@/components/PageHeading'
 import { PageShell } from './PageShell'
 
 export const TermsOfServicePage = () => {
   return (
     <PageShell>
       <div className="flex flex-col lg-w-60 mx-a gap-3">
+        <PageHeading title="Obchodní podmínky" className="text-4xl" />
         <p className="md-h3">
           Registrací, ale i&nbsp;dalším využíváním služeb vyjadřuje uživatel
           svůj souhlas s&nbsp;níže uvedenými Obchodními podmínkami stanovenými

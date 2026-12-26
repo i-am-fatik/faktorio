@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/PageHeading'
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ButtonLink } from '@/components/ui/link'
@@ -204,6 +205,7 @@ export function XMLExportPage() {
   if (!invoicingDetails?.vat_no) {
     return (
       <div className="m-4">
+        <PageHeading title="Export XML" className="mb-4" />
         <p>{missingTaxNumber}</p>
         <ButtonLink
           className="mt-4"
@@ -371,7 +373,7 @@ export function XMLExportPage() {
     <>
       <InvoiceNotices />
       <div className="flex items-center justify-between m-4 flex-wrap gap-2">
-        <h3 className="font-semibold md:block">Export XML pro finanční úřad</h3>
+        <PageHeading title="Export XML" />
         <div className="flex flex-wrap items-center gap-2">
           <Select
             value={cadence}

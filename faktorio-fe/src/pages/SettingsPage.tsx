@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/PageHeading'
 import { useAuth } from '../lib/AuthContext'
 import { PushNotificationToggle } from '../components/PushNotificationToggle'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
@@ -39,7 +40,7 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-3xl font-bold">Nastavení</h1>
+      <PageHeading title="Nastavení" />
 
       {!isLocalUser && (
         <Card>

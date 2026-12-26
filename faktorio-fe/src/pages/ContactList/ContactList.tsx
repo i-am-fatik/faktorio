@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/PageHeading'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -530,12 +531,21 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
     navigate('/contacts/new')
   }
 
+  const title = !contactId
+    ? 'Kontakty'
+    : contactId === 'new'
+      ? 'Nový kontakt'
+      : 'Editace kontaktu'
+
   return (
     <div>
+      <PageHeading title={title} className="mb-4">
+        Kontakty
+      </PageHeading>
       {/* Add Client Button - Outside of dialogs */}
       <div className="flex gap-2 mb-4">
         <Button variant={'default'} onClick={handleAddClientClick}>
-          Přidat klienta
+          Nový kontakt
         </Button>
         <div className="relative flex items-end ml-auto">
           <DropdownMenu>
@@ -599,7 +609,7 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
         <Dialog open={editDialogOpen} onOpenChange={handleEditModalClose}>
           <DialogContent className="max-w-5xl overflow-y-auto max-h-screen">
             <DialogHeader>
-              <DialogTitle>Editace kontaktu</DialogTitle>
+              <DialogTitle>{title}</DialogTitle>
             </DialogHeader>
 
             <ContactForm
@@ -659,7 +669,7 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
         <Dialog open={newDialogOpen} onOpenChange={handleNewModalClose}>
           <DialogContent className="max-w-5xl overflow-y-auto max-h-screen">
             <DialogHeader>
-              <DialogTitle>Nový kontakt</DialogTitle>
+              <DialogTitle>{title}</DialogTitle>
             </DialogHeader>
 
             <ContactForm

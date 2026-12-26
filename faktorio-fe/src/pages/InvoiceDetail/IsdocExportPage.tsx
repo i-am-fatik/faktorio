@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/PageHeading'
 import React, { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { IsdocDownloadButton } from '@/components/IsdocDownloadButton'
@@ -49,7 +50,7 @@ export const IsdocExportPage = () => {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold mb-6">ISDOC Export</h1>
+      <PageHeading title="ISDOC Export" className="mb-6" />
       
       {invoice ? (
         <>

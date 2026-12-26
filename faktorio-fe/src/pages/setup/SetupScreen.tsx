@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/PageHeading'
 import type { ReactNode } from 'react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 
@@ -11,7 +12,7 @@ export const SetupScreen = ({
   children: ReactNode
 }) => (
   <section className="mx-auto max-w-lg space-y-4">
-    <h1 className="text-2xl font-bold">{title}</h1>
+    <PageHeading title={title} />
     {problem && (
       <Alert variant="destructive">
         <AlertDescription>{problem}</AlertDescription>

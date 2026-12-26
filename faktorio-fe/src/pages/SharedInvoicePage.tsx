@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/PageHeading'
 import { useEffect, useState } from 'react'
 import { useParams } from 'wouter'
 import { PDFDownloadLink } from '@react-pdf/renderer'
@@ -118,9 +119,7 @@ export function SharedInvoicePage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">
-          Sdílená faktura {invoice.number}
-        </h1>
+        <PageHeading title={`Sdílená faktura ${invoice.number}`} />
         <select
           aria-label="Jazyk faktury"
           className="border rounded px-2 py-1 bg-background"

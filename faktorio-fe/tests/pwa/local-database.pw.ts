@@ -830,7 +830,7 @@ test('asks to save the phrase of a new database until the user confirms it', asy
   await expect(phrase).toBeHidden()
 
   await page.goto(`${origin}/contacts`)
-  await expect(page.getByText('Přidat klienta').first()).toBeVisible()
+  await expect(page.getByText('Nový kontakt').first()).toBeVisible()
   await expect(reminder).toBeHidden()
   await page.goto(`${origin}/local-dbs`)
   await page.getByRole('button', { name: 'Zobrazit obnovovací frázi' }).click()

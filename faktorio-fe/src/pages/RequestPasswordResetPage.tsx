@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/PageHeading'
 import { useState } from 'react'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
@@ -7,8 +8,7 @@ import {
   CardContent,
   CardDescription,
   CardFooter,
-  CardHeader,
-  CardTitle
+  CardHeader
 } from '../components/ui/card'
 import { toast } from 'sonner'
 import { ButtonLink } from '../components/ui/link'
@@ -41,7 +41,7 @@ export function RequestPasswordResetPage() {
     <div className="flex justify-center items-center min-h-[80vh]">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle>Obnovení hesla</CardTitle>
+          <PageHeading title="Obnovení hesla" />
           <CardDescription>
             Zadejte svůj email a my vám pošleme odkaz pro obnovení hesla
           </CardDescription>

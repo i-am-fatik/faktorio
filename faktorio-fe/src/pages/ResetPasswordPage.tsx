@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/PageHeading'
 import { useState } from 'react'
 import { useLocation } from 'wouter'
 import { Button } from '../components/ui/button'
@@ -7,8 +8,7 @@ import {
   CardContent,
   CardDescription,
   CardFooter,
-  CardHeader,
-  CardTitle
+  CardHeader
 } from '../components/ui/card'
 import { toast } from 'sonner'
 import { ButtonLink } from '../components/ui/link'
@@ -79,7 +79,7 @@ export function ResetPasswordPage() {
       <div className="flex justify-center items-center min-h-[80vh]">
         <Card className="w-full max-w-md">
           <CardHeader>
-            <CardTitle>Neplatný odkaz</CardTitle>
+            <PageHeading title="Neplatný odkaz" />
             <CardDescription>
               Odkaz pro obnovení hesla je neplatný nebo vypršel
             </CardDescription>
@@ -98,7 +98,7 @@ export function ResetPasswordPage() {
     <div className="flex justify-center items-center min-h-[80vh]">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle>Nastavení nového hesla</CardTitle>
+          <PageHeading title="Nastavení nového hesla" />
           <CardDescription>Zadejte své nové heslo</CardDescription>
         </CardHeader>
         <form onSubmit={handleSubmit}>

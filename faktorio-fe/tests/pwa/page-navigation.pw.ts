@@ -210,6 +210,10 @@ test('the phone menu holds every section and closes after a choice', async ({
 }) => {
   await page.setViewportSize(phone)
   await openStoredDatabase(page)
+  await expect(
+    page.locator('main').getByRole('link', { name: 'Vystavit fakturu' }).first()
+  ).toBeVisible()
+
   const menu = await openMenu(page)
   const items = menu.getByRole('link')
   expect(await items.allInnerTexts()).toEqual([
@@ -272,4 +276,73 @@ test('the menu marks the open section', async ({ page }) => {
   await page.goto(`${origin}/my-details`)
   await expect(link(page, 'Faktury')).toBeVisible()
   expect(await markedItems(page)).toEqual([])
+})
+
+test('no label of the header touches another at any width', async ({ page }) => {
+  await createDatabase(page, 'firma')
+  await expect(page.locator('header [role=status]')).toBeVisible()
+  for (const width of [375, 640, 767, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    const { cut, gaps, overflow } = await page.evaluate(() => {
+      const parts = [
+        ...document.querySelectorAll('header :is(a, button, [role=status])')
+      ]
+        .filter((part) => part.clientWidth > 0 || part.matches('span'))
+        .map((part) => ({
+          cut: part.scrollWidth - part.clientWidth,
+          ...part.getBoundingClientRect().toJSON()
+        }))
+        .filter((box) => box.width > 0)
+        .sort((one, other) => one.left - other.left)
+      return {
+        cut: parts.filter(({ cut }) => cut > 0).length,
+        gaps: parts.slice(1).map((box, index) => box.left - parts[index].right),
+        overflow: document.documentElement.scrollWidth - window.innerWidth
+      }
+    })
+    expect(Math.min(...gaps), String(width)).toBeGreaterThanOrEqual(4)
+    expect(cut, String(width)).toBe(0)
+    expect(overflow, String(width)).toBeLessThanOrEqual(0)
+    await page.locator('header').screenshot({
+      path: test.info().outputPath(`header-${width}.png`)
+    })
+  }
+})
+
+test('every page has its own heading, title and focus', async ({ page }) => {
+  await leaveOldDatabase(page, await createOldDatabase(['2026-001']))
+  await page.goto(`${origin}/local-dbs`)
+  const heading = page.getByRole('heading', { level: 1 })
+  const expectPage = async (name: string, title = name) => {
+    await expect(page).toHaveTitle(`${title} – Faktorio`)
+    await expect(heading).toHaveText(name)
+    await expect(heading).toBeFocused()
+  }
+  await expect(page).toHaveTitle('Lokální databáze – Faktorio')
+  await expect(heading).not.toBeFocused()
+
+  await link(page, 'Vystavit fakturu').click()
+  await expectPage('Nová faktura')
+  await link(page, 'Export XML').click()
+  await expectPage('Export XML')
+  await link(page, 'Faktury').click()
+  await expectPage('Faktury')
+  await link(page, '2026-001').click()
+  await expectPage('2026-001', 'Faktura 2026-001')
+  await button(page, 'Upravit').click()
+  await expectPage('Upravit fakturu 2026-001')
+  await button(page, 'Uživatelský profil').click()
+  await page.getByRole('menuitem', { name: 'Moje fakturační údaje' }).click()
+  await expect(page).toHaveTitle('Moje fakturační údaje – Faktorio')
+  await expect(heading).toHaveText('Moje fakturační údaje')
+
+  await link(page, 'Kontakty').click()
+  await expectPage('Kontakty')
+  await link(page, client).click()
+  await expect(page).toHaveTitle('Editace kontaktu – Faktorio')
+  await expect(page.getByRole('dialog', { name: 'Editace kontaktu' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expectPage('Kontakty')
+  await button(page, 'Nový kontakt').click()
+  await expect(page).toHaveTitle('Nový kontakt – Faktorio')
 })

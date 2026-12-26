@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/PageHeading'
 import { z } from 'zod/v4'
 import { useState } from 'react'
 import { trpcClient } from '@/lib/trpcClient'
@@ -190,7 +191,7 @@ export const ManageLoginDetails = () => {
 
   return (
     <>
-      <h2 className="text-2xl font-bold mb-6">Správa přihlašovacích údajů</h2>
+      <PageHeading title="Správa přihlašovacích údajů" className="mb-6" />
 
       <Accordion type="single" collapsible className="w-full">
         <AccordionItem value="change-password">

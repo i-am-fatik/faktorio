@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/PageHeading'
 import { pdf } from '@react-pdf/renderer'
 
 import { createPdfProps } from './createPdfProps'
@@ -391,10 +392,10 @@ export const InvoiceDetail = ({
               <p className="text-xs uppercase tracking-wide text-muted-foreground">
                 Faktura
               </p>
-              <h1 className="text-2xl font-semibold text-foreground">
+              <PageHeading title={`Faktura ${invoice.number}`}>
                 {invoice.number}
                 <ProvisionalNumber invoice={invoice} />
-              </h1>
+              </PageHeading>
               <p className="text-sm text-muted-foreground">
                 Vystaveno {formattedIssuedOn} · Zdanitelné plnění{' '}
                 {formattedTaxableDue}

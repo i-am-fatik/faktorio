@@ -1,0 +1,39 @@
+import { type ReactNode, useEffect, useRef } from 'react'
+import { cn } from '@/lib/utils'
+
+let isFirstPage = true
+
+export const PageHeading = ({
+  title,
+  children = title,
+  className
+}: {
+  title: string
+  children?: ReactNode
+  className?: string
+}) => {
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    const siteTitle = document.title
+    document.title = `${title} – Faktorio`
+    return () => {
+      document.title = siteTitle
+    }
+  }, [title])
+  useEffect(() => {
+    const isTyping = document.activeElement?.matches(
+      'input, textarea, [role=dialog] *'
+    )
+    if (!isFirstPage && !isTyping) heading.current?.focus()
+    isFirstPage = false
+  }, [])
+  return (
+    <h1
+      ref={heading}
+      tabIndex={-1}
+      className={cn('text-2xl font-bold outline-none', className)}
+    >
+      {children}
+    </h1>
+  )
+}

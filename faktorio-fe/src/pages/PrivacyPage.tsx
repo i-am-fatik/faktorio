@@ -1,10 +1,14 @@
+import { PageHeading } from '@/components/PageHeading'
 import { PageShell } from './PageShell'
 
 export const PrivacyPage = () => {
   return (
     <PageShell>
       <div className="flex flex-col gap-6 w-full">
-        <h1>Zásady ochrany osobních údajů pro Aplikaci na Fakturování</h1>
+        <PageHeading
+          title="Zásady ochrany osobních údajů pro Aplikaci na Fakturování"
+          className="text-4xl"
+        />
         <p>Poslední aktualizace: 2026-04-15</p>
         <p>
           Vážíme si Vašeho soukromí a zavazujeme se chránit Vaše osobní údaje.

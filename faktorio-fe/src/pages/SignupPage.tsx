@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/PageHeading'
 import { useState } from 'react'
 import { useAuth } from '../lib/AuthContext'
 import { useLocation } from 'wouter'
@@ -9,8 +10,7 @@ import {
   CardContent,
   CardDescription,
   CardFooter,
-  CardHeader,
-  CardTitle
+  CardHeader
 } from '../components/ui/card'
 import { toast } from 'sonner'
 import { ButtonLink } from '../components/ui/link'
@@ -93,7 +93,7 @@ export function SignupPage() {
     <div className="flex justify-center items-center min-h-[80vh]">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle>Registrace</CardTitle>
+          <PageHeading title="Registrace" />
           <CardDescription>Vytvořte si nový účet</CardDescription>
         </CardHeader>
         <form onSubmit={handleSubmit}>
