@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 import {
   client,
   createDatabase,
@@ -75,10 +75,13 @@ const expectFilledIn = async (page: Page) => {
   await expect(field(page, 'Popis položky').last()).toHaveValue('Druhá')
 }
 
-const saveDetails = async (page: Page, details: Record<string, string>) => {
-  for (const [name, value] of Object.entries(details)) {
+const fillFields = async (page: Page, values: Record<string, string>) => {
+  for (const [name, value] of Object.entries(values)) {
     await field(page, name).fill(value)
   }
+}
+const saveDetails = async (page: Page, details: Record<string, string>) => {
+  await fillFields(page, details)
   await button(page, 'Uložit').click()
 }
 const ownDetails = {
@@ -210,10 +213,9 @@ test('the phone menu holds every section and closes after a choice', async ({
   page
 }) => {
   await page.setViewportSize(phone)
-  await openStoredDatabase(page)
-  await expect(
-    page.locator('main').getByRole('link', { name: 'Vystavit fakturu' }).first()
-  ).toBeVisible()
+  await leaveOldDatabase(page, await createOldDatabase(['2026-001']))
+  await page.goto(`${origin}/invoices`)
+  await expect(link(page, 'Vystavit fakturu')).toBeVisible()
 
   const menu = await openMenu(page)
   const items = menu.getByRole('link')
@@ -343,7 +345,8 @@ test('every page has its own heading, title and focus', async ({ page }) => {
   await expect(page).toHaveTitle('Editace kontaktu – Faktorio')
   await expect(page.getByRole('dialog', { name: 'Editace kontaktu' })).toBeVisible()
   await page.keyboard.press('Escape')
-  await expectPage('Kontakty')
+  await expect(page).toHaveTitle('Kontakty – Faktorio')
+  await expect(link(page, client)).toBeFocused()
   await button(page, 'Nový kontakt').click()
   await expect(page).toHaveTitle('Nový kontakt – Faktorio')
 })
@@ -447,3 +450,64 @@ test('contacts fit a phone', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await expect(page.getByRole('cell', { name: 'Brno', exact: true })).toBeVisible()
 })
+
+test('an address that leads nowhere is explained', async ({ page }) => {
+  const expectMissing = async (path: string, name: string, offer: string) => {
+    await page.goto(origin + path)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
+    await expect(page.locator('body')).not.toContainText(/not found/i)
+    await expect(page.locator('header')).toBeVisible()
+    await link(page, offer).click()
+  }
+  await expectMissing('/nesmysl', 'Stránka neexistuje', 'Přejít na začátek')
+  await expect(
+    page.getByRole('heading', { name: 'Jak chcete začít?' })
+  ).toBeVisible()
+
+  await openStoredDatabase(page)
+  for (const path of ['', '/edit', '/isdoc']) {
+    await expectMissing(
+      `/invoices/neni${path}`,
+      'Faktura neexistuje',
+      'Přejít na faktury'
+    )
+    await expect(page).toHaveURL(`${origin}/invoices`)
+  }
+  await expectMissing('/nesmysl', 'Stránka neexistuje', 'Přejít na faktury')
+  await expect(page).toHaveURL(`${origin}/invoices`)
+  await expectMissing(
+    '/contacts/neni',
+    'Kontakt neexistuje',
+    'Přejít na kontakty'
+  )
+  await expect(link(page, client)).toBeVisible()
+})
+
+for (const [way, press] of [
+  ['by touch', (target: Locator) => target.click()],
+  [
+    'with a keyboard only',
+    async (target: Locator) => {
+      await reach(target.page(), target)
+      await target.page().keyboard.press('Enter')
+    }
+  ]
+] as const) {
+  test(`goes from an empty database to an invoice ${way}`, async ({ page }) => {
+    await page.setViewportSize(phone)
+    await createDatabase(page, 'firma')
+    await page.goto(`${origin}/invoices`)
+    await press(link(page, 'Vystavit první fakturu'))
+    await press(link(page, 'Vyplnit fakturační údaje'))
+    await fillFields(page, ownDetails)
+    await press(button(page, 'Uložit'))
+    await press(link(page, 'Vytvořit kontakt'))
+    await fillFields(page, { Jméno: newClient })
+    await press(button(page, 'Přidat kontakt'))
+    await expect(chosenContact(page)).toContainText(newClient)
+    await fillFields(page, { 'Popis položky': 'Práce', 'Cena/jedn.': '1000' })
+    await press(page.getByRole('button', { name: 'Vytvořit fakturu' }))
+    await expect(page).toHaveTitle(/^Faktura .+ – Faktorio$/)
+    await expect(button(page, 'Upravit')).toBeVisible()
+  })
+}

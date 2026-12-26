@@ -55,11 +55,15 @@ export const errorToastLink: TRPCLink<AppRouter> = () => {
     return observable((observer) => {
       const unsubscribe = next(op).subscribe({
         error(err) {
-          toast.error(
-            err.name === 'TRPCClientError'
-              ? err.message
-              : (err.name ?? 'An error occurred.')
-          )
+          const isExplained =
+            op.context.explainsMissing && err.message.endsWith(' not found')
+          if (!isExplained) {
+            toast.error(
+              err.name === 'TRPCClientError'
+                ? err.message
+                : (err.name ?? 'An error occurred.')
+            )
+          }
 
           observer.error(err)
         },

@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures'
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
@@ -272,8 +272,32 @@ test('shows an empty list for a contact without invoices', async ({ page }) => {
   await page.goto(`${url}/contacts`)
   await page.getByRole('link', { name: 'Faktury pro No invoices' }).click()
   await expect(page.getByText('No invoices', { exact: true })).toBeVisible()
-  await expect(page.getByText('Žádné faktury k zobrazení.')).toBeVisible()
+  await expect(
+    page.getByText('Tento kontakt nemá žádné faktury.')
+  ).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Stáhnout', exact: true })
   ).toBeDisabled()
+})
+
+test('says that a list failed to load instead of showing it empty', async ({
+  page
+}) => {
+  test.setTimeout(60000)
+  await setup(page)
+  for (const [path, failure, loaded] of [
+    ['/invoices?year=all', 'Faktury se nepodařilo načíst.', '2026-001'],
+    ['/contacts', 'Kontakty se nepodařilo načíst.', 'Renamed client']
+  ]) {
+    const fail = (route: Route) => route.abort()
+    await page.route('**/trpc/**', fail)
+    await page.goto(`${url}${path}`)
+    await expect(page.getByText(failure)).toBeVisible({ timeout: 20000 })
+    await expect(page.getByText(/Zatím tu nejsou/)).toHaveCount(0)
+    await page.unroute('**/trpc/**', fail)
+    await page.getByRole('button', { name: 'Zkusit znovu' }).click()
+    await expect(
+      page.getByRole('link', { name: loaded, exact: true })
+    ).toBeVisible()
+  }
 })

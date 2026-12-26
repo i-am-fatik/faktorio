@@ -12,6 +12,7 @@ import { databaseTitle } from './lib/local-db/localUser'
 
 import { ErrorBoundary } from './ErrorBoundary'
 import { Header } from './components/Header'
+import { MissingPage } from './components/MissingPage'
 import { RecoveryPhraseReminder } from './components/RecoveryPhraseReminder'
 import { Alert, AlertDescription, AlertTitle } from './components/ui/alert'
 import { Button } from './components/ui/button'
@@ -112,7 +113,13 @@ function AppContent() {
                   {isSignedIn && <SignedInRoutes />}
 
                   {/* Default route in a switch */}
-                  <Route>404: Bohužel neexistuje!</Route>
+                  <Route>
+                    <MissingPage
+                      title="Stránka neexistuje"
+                      href="/"
+                      offer="Přejít na začátek"
+                    />
+                  </Route>
                 </Switch>
               </Suspense>
             </div>

@@ -1,8 +1,10 @@
 import { lazy, Suspense } from 'react'
-import { Route } from 'wouter'
+import { Route, Switch } from 'wouter'
 // Create Document Component
+import { MissingPage } from './components/MissingPage'
 import { SpinnerContainer } from './components/SpinnerContainer'
 import { useAuth } from './lib/AuthContext'
+import { ExistingInvoice } from './pages/invoice/ExistingInvoice'
 import { KeptInvoiceProvider } from './pages/invoice/keptInvoice'
 
 // Pages are code-split so a visitor only downloads the page they open
@@ -66,36 +68,48 @@ export const SignedInRoutes = () => {
   return (
     <KeptInvoiceProvider>
       <Suspense fallback={<SpinnerContainer loading={true} />}>
-        <Route path="/invoices" component={InvoiceListPage}></Route>
-        <Route path="/contacts" component={ContactList}></Route>
-        <Route path="/contacts/:contactId" component={ContactList}></Route>
-        <Route path="/new-invoice" component={NewInvoicePage}></Route>
-        {!isLocalUser && (
+        <Switch>
+          <Route path="/invoices" component={InvoiceListPage}></Route>
+          <Route path="/contacts" component={ContactList}></Route>
+          <Route path="/contacts/:contactId" component={ContactList}></Route>
+          <Route path="/new-invoice" component={NewInvoicePage}></Route>
+          {!isLocalUser && (
+            <Route
+              path="/received-invoices"
+              component={ReceivedInvoicesPage}
+            ></Route>
+          )}
+          <Route path="/my-details" component={UserInvoicingDetails}></Route>
           <Route
-            path="/received-invoices"
-            component={ReceivedInvoicesPage}
+            path="/manage-login-details"
+            component={ManageLoginDetails}
           ></Route>
-        )}
-        <Route path="/my-details" component={UserInvoicingDetails}></Route>
-        <Route
-          path="/manage-login-details"
-          component={ManageLoginDetails}
-        ></Route>
-        <Route
-          path="/invoices/:invoiceId/edit"
-          component={EditInvoicePage}
-        ></Route>
-        <Route
-          path="/invoices/:invoiceId"
-          component={InvoiceDetailPage}
-        ></Route>
-        <Route
-          path="/invoices/:invoiceId/isdoc"
-          component={IsdocExportPage}
-        ></Route>
+          <Route path="/invoices/:invoiceId/edit">
+            <ExistingInvoice>
+              <EditInvoicePage />
+            </ExistingInvoice>
+          </Route>
+          <Route path="/invoices/:invoiceId">
+            <ExistingInvoice>
+              <InvoiceDetailPage />
+            </ExistingInvoice>
+          </Route>
+          <Route path="/invoices/:invoiceId/isdoc">
+            <ExistingInvoice>
+              <IsdocExportPage />
+            </ExistingInvoice>
+          </Route>
 
-        <Route path="/xml-export" component={XMLExportPage}></Route>
-        <Route path="/settings" component={SettingsPage}></Route>
+          <Route path="/xml-export" component={XMLExportPage}></Route>
+          <Route path="/settings" component={SettingsPage}></Route>
+          <Route>
+            <MissingPage
+              title="Stránka neexistuje"
+              href="/invoices"
+              offer="Přejít na faktury"
+            />
+          </Route>
+        </Switch>
       </Suspense>
     </KeptInvoiceProvider>
   )

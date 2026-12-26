@@ -1,4 +1,4 @@
-import { PageHeading } from '@/components/PageHeading'
+import { focusPageHeading, PageHeading } from '@/components/PageHeading'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -22,6 +22,7 @@ import { seenInvoicesContext } from '@/lib/local-db/seenInvoices'
 import { returnAddress } from '@/lib/returnAddress'
 import { trpcClient, type RouterOutputs } from '@/lib/trpcClient'
 import { EmptyList } from '@/components/EmptyList'
+import { MissingPage } from '@/components/MissingPage'
 import { useIsPhone } from '@/hooks/useIsPhone'
 import { cn } from '@/lib/utils'
 import { zodResolver } from '@/lib/zodResolver'
@@ -118,7 +119,7 @@ export const ContactList = () => {
       contactId: contactId || ''
     },
     {
-      enabled: !!contactId && contactId !== 'new'
+      enabled: contactsQuery.data?.some(({ id }) => id === contactId) ?? false
     }
   )
   const invoiceCount = invoiceCountQuery.data || 0
@@ -272,9 +273,6 @@ export const ContactList = () => {
         )
         setEditDialogOpen(true)
         setNewDialogOpen(false)
-      } else {
-        // If contact not found, navigate back to contacts
-        navigate('/contacts')
       }
     } else {
       // No contactId in URL, close both dialogs
@@ -282,6 +280,18 @@ export const ContactList = () => {
       setNewDialogOpen(false)
     }
   }, [params.contactId, contactsQuery.data, navigate, editForm, newForm])
+
+  const opener = useRef<HTMLElement | null>(null)
+  const rememberOpener = () => {
+    opener.current = document.activeElement as HTMLElement
+  }
+  const focusOpener = () => {
+    if (opener.current?.isConnected && opener.current !== document.body) {
+      opener.current.focus()
+    } else {
+      focusPageHeading()
+    }
+  }
 
   // Handle edit modal close
   const handleEditModalClose = (isOpen: boolean) => {
@@ -533,6 +543,19 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
     : contactId === 'new'
       ? 'Nový kontakt'
       : 'Editace kontaktu'
+  const isMissing =
+    contactId &&
+    contactId !== 'new' &&
+    contactsQuery.data?.every(({ id }) => id !== contactId)
+  if (isMissing && deleteWithInvoices.isIdle) {
+    return (
+      <MissingPage
+        title="Kontakt neexistuje"
+        href="/contacts"
+        offer="Přejít na kontakty"
+      />
+    )
+  }
 
   return (
     <div>
@@ -609,7 +632,11 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
       {/* Edit Contact Dialog - Conditionally rendered */}
       {editDialogOpen && (
         <Dialog open={editDialogOpen} onOpenChange={handleEditModalClose}>
-          <DialogContent className="max-w-5xl overflow-y-auto max-h-screen">
+          <DialogContent
+            className="max-w-5xl overflow-y-auto max-h-screen"
+            onOpenAutoFocus={rememberOpener}
+            onCloseAutoFocus={focusOpener}
+          >
             <DialogHeader>
               <DialogTitle>{title}</DialogTitle>
             </DialogHeader>
@@ -669,7 +696,11 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
       {/* New Contact Dialog - Conditionally rendered */}
       {newDialogOpen && (
         <Dialog open={newDialogOpen} onOpenChange={handleNewModalClose}>
-          <DialogContent className="max-w-5xl overflow-y-auto max-h-screen">
+          <DialogContent
+            className="max-w-5xl overflow-y-auto max-h-screen"
+            onOpenAutoFocus={rememberOpener}
+            onCloseAutoFocus={focusOpener}
+          >
             <DialogHeader>
               <DialogTitle>{title}</DialogTitle>
             </DialogHeader>
