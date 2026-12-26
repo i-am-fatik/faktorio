@@ -319,6 +319,8 @@
   }
 }
 
-li {
-  @apply list-disc;
+@layer base {
+  ul {
+    @apply list-disc;
+  }
 }

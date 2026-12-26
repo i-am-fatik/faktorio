@@ -78,6 +78,10 @@ test('offers three choices on a device without a database', async ({
 }) => {
   const page = await openDevice(browser)
   await page.goto(origin)
+  await expect(page.getByRole('listitem').first()).toHaveCSS(
+    'list-style-type',
+    'none'
+  )
   for (const [choice, field] of [
     ['Začít nově', 'Název databáze'],
     ['Mám obnovovací frázi', 'Obnovovací fráze'],
