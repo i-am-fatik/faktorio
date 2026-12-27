@@ -204,10 +204,15 @@ test('stays in the details without an address to return to', async ({
     await expect(page.getByText('Údaje byly úspěšně uloženy')).toBeVisible()
     await expect(page).toHaveURL(`${origin}/my-details${search}`)
   }
-  await page.goto(`${origin}/contacts/new?next=//jinam.example`)
-  await field(page, 'Jméno').fill(newClient)
-  await button(page, 'Přidat kontakt').click()
-  await expect(page).toHaveURL(`${origin}/contacts`)
+  for (const [name, next] of [
+    ['Klient První', '//jinam.example'],
+    ['Klient Druhý', '/.//jinam.example/']
+  ]) {
+    await page.goto(`${origin}/contacts/new?next=${next}`)
+    await field(page, 'Jméno').fill(name)
+    await button(page, 'Přidat kontakt').click()
+    await expect(page).toHaveURL(`${origin}/contacts`)
+  }
 })
 
 const phone = { width: 375, height: 667 }
