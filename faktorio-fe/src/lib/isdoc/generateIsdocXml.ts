@@ -26,12 +26,6 @@ export function generateIsdocXml(
     return acc + total * (vat / 100)
   }, 0)
 
-  // Format date to YYYY-MM-DD
-  const formatDate = (dateString: string | null | undefined): string => {
-    if (!dateString) return ''
-    return dateString
-  }
-
   // Format UUID to standard format (8-4-4-4-12 characters) with valid hexadecimal characters
   const formatUuid = (id: string): string => {
     // Convert any non-hex character to a valid hex character (0-9, a-f)
@@ -56,8 +50,8 @@ export function generateIsdocXml(
   <ID>${escapeXml(invoice.number)}</ID>
   <UUID>${formatUuid(invoice.id)}</UUID>
   <IssuingSystem>Faktorio</IssuingSystem>
-  <IssueDate>${formatDate(invoice.issued_on)}</IssueDate>
-  <TaxPointDate>${formatDate(invoice.taxable_fulfillment_due)}</TaxPointDate>
+  <IssueDate>${escapeXml(invoice.issued_on)}</IssueDate>
+  <TaxPointDate>${escapeXml(invoice.taxable_fulfillment_due)}</TaxPointDate>
   <VATApplicable>${vatPayer}</VATApplicable>
   <ElectronicPossibilityAgreementReference></ElectronicPossibilityAgreementReference>
   <Note>${escapeXml(invoice.footer_note)}</Note>
@@ -257,7 +251,7 @@ export function generateIsdocXml(
       <PaidAmount>${(invoiceTotal + taxTotal).toFixed(2)}</PaidAmount>
       <PaymentMeansCode>${invoice.payment_method === 'bank' ? '42' : '10'}</PaymentMeansCode>
       <Details>
-        <PaymentDueDate>${formatDate(invoice.due_on)}</PaymentDueDate>
+        <PaymentDueDate>${escapeXml(invoice.due_on)}</PaymentDueDate>
         ${
           invoice.bank_account && invoice.bank_account.includes('/')
             ? `<ID>${escapeXml(invoice.bank_account.split('/')[0])}</ID>`
