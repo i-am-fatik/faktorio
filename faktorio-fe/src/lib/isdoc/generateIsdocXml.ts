@@ -3,6 +3,7 @@ import {
   InsertInvoiceItemType
 } from 'faktorio-api/src/zodDbSchemas'
 import { variableSymbolOf } from 'faktorio-api/src/routers/invoices/invoiceNumber'
+import { escapeXml } from '../escapeXml'
 
 /**
  * Generates ISDOC XML from invoice data
@@ -29,17 +30,6 @@ export function generateIsdocXml(
   const formatDate = (dateString: string | null | undefined): string => {
     if (!dateString) return ''
     return dateString
-  }
-
-  // Create XML with proper escaping for special characters
-  const escapeXml = (unsafe: string | null | undefined): string => {
-    if (!unsafe) return ''
-    return unsafe
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&apos;')
   }
 
   // Format UUID to standard format (8-4-4-4-12 characters) with valid hexadecimal characters

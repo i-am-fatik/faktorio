@@ -1,5 +1,7 @@
+import { mapValues } from 'lodash-es'
 import { Invoice } from '@/components/IssuedInvoiceTable'
 import { ReceivedInvoice } from '@/components/ReceivedInvoiceTable'
+import { escapeXml } from './escapeXml'
 import { formatCzechDate, toInt } from './utils'
 
 export interface SubmitterData {
@@ -149,8 +151,8 @@ export function generateKontrolniHlaseniXML({
       vetaA1Xml += `
     <VetaA1
       c_radku="${a1Index}"
-      dic_odb="${domesticCustomerTaxId}"
-      c_evid_dd="${inv.number}"
+      dic_odb="${escapeXml(domesticCustomerTaxId)}"
+      c_evid_dd="${escapeXml(inv.number)}"
       duzp="${taxableDate}"
       zakl_dane1="${toInt(subtotalAmount)}"
     />`
@@ -171,8 +173,8 @@ export function generateKontrolniHlaseniXML({
       vetaA4Xml += `
     <VetaA4
       c_radku="${a4Index}"
-      dic_odb="${domesticCustomerTaxId}"
-      c_evid_dd="${inv.number}"
+      dic_odb="${escapeXml(domesticCustomerTaxId)}"
+      c_evid_dd="${escapeXml(inv.number)}"
       dppd="${taxableDate}"
       zakl_dane1="${toInt(base21Czk)}"
       dan1="${toInt(vat21Czk)}"
@@ -249,8 +251,8 @@ export function generateKontrolniHlaseniXML({
       vetaB2Xml += `
     <VetaB2
       c_radku="${b2Index}"
-      dic_dod="${sanitizedSupplierVatId}"
-      c_evid_dd="${inv.invoice_number}"
+      dic_dod="${escapeXml(sanitizedSupplierVatId)}"
+      c_evid_dd="${escapeXml(inv.invoice_number)}"
       dppd="${taxableDate}"
       zakl_dane1="${toInt(base21Czk)}"
       dan1="${toInt(vat21Czk)}"
@@ -282,6 +284,7 @@ export function generateKontrolniHlaseniXML({
     )
   }
 
+  const submitter = mapValues(submitterData, escapeXml)
   const xmlString = `<?xml version="1.0" encoding="UTF-8"?>
 <Pisemnost nazevSW="EPO MF ČR" verzeSW="41.16.3">
 <DPHKH1 verzePis="03.01">
@@ -291,7 +294,7 @@ export function generateKontrolniHlaseniXML({
     khdph_forma="B"
   />
   <VetaP
-    dic="${submitterData.dic.replace('CZ', '')}" typ_ds="${submitterData.typ_ds}" jmeno="${submitterData.jmeno}" prijmeni="${submitterData.prijmeni}" ulice="${submitterData.ulice}" psc="${submitterData.psc}" stat="${submitterData.stat}" email="${submitterData.email}" sest_jmeno="${submitterData.jmeno}" sest_prijmeni="${submitterData.prijmeni}"
+    dic="${submitter.dic.replace('CZ', '')}" typ_ds="${submitter.typ_ds}" jmeno="${submitter.jmeno}" prijmeni="${submitter.prijmeni}" ulice="${submitter.ulice}" psc="${submitter.psc}" stat="${submitter.stat}" email="${submitter.email}" sest_jmeno="${submitter.jmeno}" sest_prijmeni="${submitter.prijmeni}"
   />
   ${vetaA1Xml}
   ${vetaA4Xml}${vetaA5Xml}

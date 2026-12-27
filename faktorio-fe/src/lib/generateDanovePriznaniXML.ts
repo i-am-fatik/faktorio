@@ -1,6 +1,8 @@
+import { mapValues } from 'lodash-es'
 import { Invoice } from '@/components/IssuedInvoiceTable'
 import { ReceivedInvoice } from '@/components/ReceivedInvoiceTable'
 import { SubmitterData } from './generateKontrolniHlaseniXML'
+import { escapeXml } from './escapeXml'
 import { formatCzechDate, toInt } from './utils'
 
 interface GenerateDanovePriznaniParams {
@@ -185,6 +187,7 @@ export function generateDanovePriznaniXML({
     )
   }
 
+  const submitter = mapValues(submitterData, escapeXml)
   const xmlString = `<?xml version="1.0" encoding="UTF-8"?>
 <Pisemnost nazevSW="EPO MF ČR" verzeSW="41.6.1">
 <DPHDP3 verzePis="01.02">
@@ -198,7 +201,7 @@ export function generateDanovePriznaniXML({
     typ_platce="P"
   />
   <VetaP
-    dic="${submitterData.dic.replace('CZ', '')}" typ_ds="${submitterData.typ_ds}" jmeno="${submitterData.jmeno}" prijmeni="${submitterData.prijmeni}" ulice="${submitterData.ulice}" psc="${submitterData.psc}" stat="${submitterData.stat}" email="${submitterData.email}" sest_jmeno="${submitterData.jmeno}" sest_prijmeni="${submitterData.prijmeni}"
+    dic="${submitter.dic.replace('CZ', '')}" typ_ds="${submitter.typ_ds}" jmeno="${submitter.jmeno}" prijmeni="${submitter.prijmeni}" ulice="${submitter.ulice}" psc="${submitter.psc}" stat="${submitter.stat}" email="${submitter.email}" sest_jmeno="${submitter.jmeno}" sest_prijmeni="${submitter.prijmeni}"
   />
   <Veta1
     obrat23="${toInt(obrat23)}" dan23="${toInt(dan23)}"

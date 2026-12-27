@@ -1,4 +1,6 @@
+import { mapValues } from 'lodash-es'
 import { SubmitterData } from './generateKontrolniHlaseniXML'
+import { escapeXml } from './escapeXml'
 import { formatCzechDate } from './utils'
 
 interface GenerateSouhrnneHlaseniParams {
@@ -78,7 +80,7 @@ export function generateSouhrnneHlaseniXML({
   const vetaRElements = Array.from(vetaRMap.values())
     .map(
       (data, index) =>
-        `<VetaR por_c_stran="${index + 1}" c_rad="${index + 1}" k_stat="${data.k_stat}" c_vat="${data.c_vat}" k_pln_eu="3" pln_pocet="${data.pln_pocet}" pln_hodnota="${data.pln_hodnota}" />`
+        `<VetaR por_c_stran="${index + 1}" c_rad="${index + 1}" k_stat="${data.k_stat}" c_vat="${escapeXml(data.c_vat)}" k_pln_eu="3" pln_pocet="${data.pln_pocet}" pln_hodnota="${data.pln_hodnota}" />`
     )
     .join('\n')
 
@@ -88,11 +90,12 @@ export function generateSouhrnneHlaseniXML({
     )
   }
 
+  const submitter = mapValues(submitterData, escapeXml)
   const xmlString = `<?xml version="1.0" encoding="UTF-8"?>
 <Pisemnost nazevSW="EPO MF ČR" verzeSW="45.5.1">
 <DPHSHV verzePis="02.01">
 <VetaD k_uladis="DPH" dokument="SHV" ctvrt="${quarter}" rok="${year}" shvies_forma="R" d_poddp="${todayCzech}" />
-<VetaP dic="${submitterData.dic.replace('CZ', '')}" typ_ds="${submitterData.typ_ds}" ${submitterData.typ_ds === 'P' ? `nazev_prav_osoby="${submitterData.nazev_prav_osoby ?? ''}"` : `prijmeni="${submitterData.prijmeni}" jmeno="${submitterData.jmeno}"`} naz_obce="${submitterData.naz_obce}" ulice="${submitterData.ulice}" ${submitterData.c_pop ? `c_pop="${submitterData.c_pop}"` : ''} ${submitterData.c_orient ? `c_orient="${submitterData.c_orient}"` : ''} psc="${submitterData.psc}" stat="${submitterData.stat}" />
+<VetaP dic="${submitter.dic.replace('CZ', '')}" typ_ds="${submitter.typ_ds}" ${submitter.typ_ds === 'P' ? `nazev_prav_osoby="${submitter.nazev_prav_osoby ?? ''}"` : `prijmeni="${submitter.prijmeni}" jmeno="${submitter.jmeno}"`} naz_obce="${submitter.naz_obce}" ulice="${submitter.ulice}" ${submitter.c_pop ? `c_pop="${submitter.c_pop}"` : ''} ${submitter.c_orient ? `c_orient="${submitter.c_orient}"` : ''} psc="${submitter.psc}" stat="${submitter.stat}" />
 ${vetaRElements}
 </DPHSHV>
 </Pisemnost>`
