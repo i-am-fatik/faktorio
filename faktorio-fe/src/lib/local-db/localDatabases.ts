@@ -1,11 +1,12 @@
 import {
   AppName,
+  createEvolu,
   createEvoluApp,
   createOwnerSecret,
   createQueryBuilder,
   type Evolu,
   getOrThrow,
-  type Mnemonic,
+  Mnemonic,
   MnemonicFromString,
   NonEmptyTrimmedString100,
   type OwnerId,
@@ -23,7 +24,7 @@ import { downloadBlob } from '../downloadBlob'
 import { readLocalLogo, toStoredLogo } from '../invoiceLogoStorage'
 import { carryOver } from './carryOver'
 import { EvoluFailure, failWithEvolu, waitForAnswer } from './evoluFailure'
-import { evoluSchema } from './evoluSchema'
+import { evoluSchema, type LocalEvolu } from './evoluSchema'
 import {
   deleteDatabaseFile,
   getTrackedDbFiles,
@@ -39,13 +40,20 @@ import {
   phraseToOwnerSecret,
   rememberPhraseSaved
 } from './recoveryPhrase'
+import {
+  loadShared,
+  phraseToSharedOwner,
+  type SharedEvolu,
+  sharedSettingsSchema
+} from './sharedSettings'
 import { holdsNothing } from './storedChanges'
 import {
   forgetSync,
   openSync,
   rememberRelay,
   rememberRestored,
-  rememberSharing
+  rememberSharing,
+  rememberStarted
 } from './sync'
 
 const ownersQuery = createQueryBuilder(deviceEvoluSchema)((db) =>
@@ -138,6 +146,72 @@ const startEvolu = async () => {
 let started: ReturnType<typeof startEvolu> | undefined
 const getEvolu = () => (started ??= startEvolu())
 
+const openedShared = new Map<OwnerId, Promise<SharedEvolu>>()
+const openShared = (phrase: Mnemonic) => {
+  const appOwner = phraseToSharedOwner(phrase)
+  const opened =
+    openedShared.get(appOwner.id) ??
+    getRun().run.ok(
+      createEvolu(sharedSettingsSchema, {
+        appName: AppName.orThrow('FaktorioShared'),
+        appOwner,
+        transports: [],
+        onDatabaseDeleted: () => openedShared.delete(appOwner.id)
+      })
+    )
+  openedShared.set(appOwner.id, opened)
+  return opened
+}
+
+const sharedKeyPrefix = 'faktorio_shared_settings_'
+const openSharedOf = async (evolu: LocalEvolu) => {
+  const { words, hasPassword } = await openRecoveryPhrase(evolu)
+  if (!hasPassword) {
+    return null
+  }
+  const shared = await openShared(Mnemonic.orThrow(words))
+  await loadShared(shared)
+  localStorage.setItem(sharedKeyPrefix + evolu.appOwner.id, shared.appOwner.id)
+  return shared
+}
+const sharedAnswerTimeout = 5_000
+const openSharedIfItWorks = (evolu: LocalEvolu) =>
+  Promise.race([
+    openSharedOf(evolu),
+    new Promise<never>((_, reject) =>
+      setTimeout(
+        () => reject(new Error('Společné nastavení se neotevřelo.')),
+        sharedAnswerTimeout
+      )
+    )
+  ]).catch((error) => {
+    console.error(error)
+    openedShared.clear()
+    return null
+  })
+const openSharedUsedOnlyBy = async (ownerId: OwnerId) => {
+  const sharedId = localStorage.getItem(sharedKeyPrefix + ownerId)
+  const users = Object.entries(localStorage).filter(
+    ([key, value]) => key.startsWith(sharedKeyPrefix) && value === sharedId
+  )
+  const { openOwner } = await getEvolu()
+  return users.length === 1
+    ? openSharedIfItWorks(await openOwner(ownerId))
+    : null
+}
+const removeWithShared = async (
+  ownerId: OwnerId,
+  shared: SharedEvolu | null
+) => {
+  const { removeOwner } = await getEvolu()
+  const deleted = await shared?.deleteDatabase()
+  if (deleted?.ok === false) {
+    console.error(deleted.error)
+  }
+  localStorage.removeItem(sharedKeyPrefix + ownerId)
+  await removeOwner(ownerId)
+}
+
 let hasOpenedDatabase = false
 let isRefused = false
 let runningOperations = 0
@@ -146,6 +220,7 @@ const releaseRefused = () => {
   if (isRefused && !hasOpenedDatabase && runningOperations === 0) {
     startedRun?.run.deps[Symbol.dispose]()
     startedRun = undefined
+    openedShared.clear()
     started = undefined
     isRefused = false
   }
@@ -250,7 +325,8 @@ const open = async (name: string, localUser: schema.UserSelectType) => {
     database,
     db: drizzle(database, { schema }),
     user,
-    sync: await openSync(evolu, deps),
+    openSync: async () =>
+      openSync(evolu, deps, localStorage, await openSharedIfItWorks(evolu)),
     recoveryPhrase: await openRecoveryPhrase(evolu),
     subscribeToDeletion
   }
@@ -274,14 +350,19 @@ const retryRefused = async <Answer>(operation: () => Promise<Answer>) => {
   return operation()
 }
 
-export const openLocalDatabase: typeof open = (name, localUser) =>
-  retryRefused(() =>
+export const openLocalDatabase = async (
+  name: string,
+  localUser: schema.UserSelectType
+) => {
+  const { openSync, ...database } = await retryRefused(() =>
     inOneTabAtATime(async () => {
-      const database = await open(name, localUser)
+      const opened = await open(name, localUser)
       hasOpenedDatabase = true
-      return database
+      return opened
     })
   )
+  return { ...database, sync: await openSync() }
+}
 
 export type LocalDatabase = Awaited<ReturnType<typeof openLocalDatabase>>
 
@@ -326,7 +407,12 @@ export const createDatabase = (name: string, password: string, relay: string) =>
 
 export const addSharedDatabase = (
   name: string,
-  { phrase, password, relay }: Record<'phrase' | 'password' | 'relay', string>
+  {
+    phrase,
+    password,
+    relay,
+    isNew = false
+  }: Record<'phrase' | 'password' | 'relay', string> & { isNew?: boolean }
 ) =>
   inOneTabAtATime(async () => {
     await removeUnfinishedOwners()
@@ -346,7 +432,11 @@ export const addSharedDatabase = (
     }
     rememberRelay(ownerId, relay)
     rememberSharing(ownerId)
-    rememberRestored(ownerId)
+    if (isNew) {
+      rememberStarted(ownerId)
+    } else {
+      rememberRestored(ownerId)
+    }
     rememberPhraseSaved(ownerId)
     await storeNamedOwner(secret, name, password ? mnemonic.value : undefined)
   })
@@ -372,24 +462,39 @@ export const exportDatabase = async (
   downloadBlob(new Blob([exportAndClose() as BlobPart]), name)
 }
 
-export const deleteDatabase = (name: string) =>
+const findOwnerId = async (name: string) =>
+  (await (await getEvolu()).findOwner(name))?.id
+
+const openSharedToDelete = (name: string) =>
   inOneTabAtATime(async () => {
-    await removeUnfinishedOwners()
-    await deleteDatabaseFile(name)
-    const { findOwner, removeOwner } = await getEvolu()
-    const owner = await findOwner(name)
-    if (owner) {
-      await removeOwner(owner.id)
-    }
+    const ownerId = await findOwnerId(name)
+    return ownerId ? openSharedUsedOnlyBy(ownerId) : null
+  }).catch((error) => {
+    console.error(error)
+    return null
   })
 
-export const deleteIfEmpty = (name: string) =>
-  inOneTabAtATime(async () => {
-    const { findOwner, openOwner, removeOwner } = await getEvolu()
+export const deleteDatabase = async (name: string) => {
+  const shared = await openSharedToDelete(name)
+  await inOneTabAtATime(async () => {
+    await removeUnfinishedOwners()
+    await deleteDatabaseFile(name)
+    const ownerId = await findOwnerId(name)
+    if (ownerId) {
+      await removeWithShared(ownerId, shared)
+    }
+  })
+}
+
+export const deleteIfEmpty = async (name: string) => {
+  const shared = await openSharedToDelete(name)
+  return inOneTabAtATime(async () => {
+    const { findOwner, openOwner } = await getEvolu()
     const owner = await findOwner(name)
     if (!owner || !(await holdsNothing(await openOwner(owner.id)))) {
       return false
     }
-    await removeOwner(owner.id)
+    await removeWithShared(owner.id, shared)
     return true
   })
+}
