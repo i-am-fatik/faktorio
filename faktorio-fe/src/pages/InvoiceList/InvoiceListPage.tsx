@@ -17,6 +17,7 @@ import { focusPageHeading, PageHeading } from '@/components/PageHeading'
 import { EmptyList } from '@/components/EmptyList'
 import { useQueryParamState } from './useQueryParamState'
 import { MarkAsPaidDialog } from './MarkAsPaidDialog'
+import { FullServerNotice } from '@/components/FullServerNotice'
 import { InvoiceNotices } from '@/components/InvoiceNotices'
 import { IssuedInvoiceTable } from '@/components/IssuedInvoiceTable'
 import { InvoicesDownloadButton } from './InvoicesDownloadButton'
@@ -116,18 +117,25 @@ export function InvoiceListPage() {
   }
 
   const heading = (
-    <div className="m-4 flex items-center justify-between gap-2">
-      <PageHeading title="Faktury" />
-      {!isDatabaseEmpty && (
-        <ButtonLink
-          href="/new-invoice"
-          variant="default"
-          className="md:hidden"
-        >
-          Vystavit fakturu
-        </ButtonLink>
+    <>
+      <div className="m-4 flex items-center justify-between gap-2">
+        <PageHeading title="Faktury" />
+        {!isDatabaseEmpty && (
+          <ButtonLink
+            href="/new-invoice"
+            variant="default"
+            className="md:hidden"
+          >
+            Vystavit fakturu
+          </ButtonLink>
+        )}
+      </div>
+      {localDatabase && (
+        <div className="m-4 empty:hidden">
+          <FullServerNotice sync={localDatabase.sync} />
+        </div>
       )}
-    </div>
+    </>
   )
   if (isDatabaseEmpty) {
     return (

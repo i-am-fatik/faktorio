@@ -1,5 +1,5 @@
 import { CloudAlert, CloudCheck, CloudOff, RefreshCw } from 'lucide-react'
-import { useSyncStatus } from '@/lib/local-db/useSyncStatus'
+import { isServerFull, useSyncStatus } from '@/lib/local-db/useSyncStatus'
 
 const states = {
   Synced: { Icon: CloudCheck, label: 'Synchronizováno' },
@@ -7,13 +7,14 @@ const states = {
   Disconnected: { Icon: CloudOff, label: 'Server nedostupný' },
   Error: { Icon: CloudAlert, label: 'Synchronizace selhala' }
 }
+const full = { Icon: CloudAlert, label: 'Server je plný' }
 
 export const SyncStatus = () => {
   const status = useSyncStatus()
   if (!status || status.type === 'NoRelays') {
     return null
   }
-  const { Icon, label } = states[status.type]
+  const { Icon, label } = isServerFull(status) ? full : states[status.type]
   const reason = status.type === 'Error' ? ` (${status.error.type})` : ''
   return (
     <span

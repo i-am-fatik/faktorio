@@ -1,10 +1,14 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import type { OwnerSyncStatus } from '@evolu/common/local-first'
 import { type FormEvent, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
+import { FullServerNotice } from '@/components/FullServerNotice'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { LocalDatabase } from '@/lib/local-db/localDatabases'
 import { defaultRelay } from '@/lib/local-db/sync'
+import { isServerFull } from '@/lib/local-db/useSyncStatus'
 
 const stateLabels = {
   Synced: 'synchronizováno',
@@ -14,11 +18,26 @@ const stateLabels = {
   NoRelays: 'nepřipojeno'
 }
 
+const describeState = (status: OwnerSyncStatus) => {
+  if (isServerFull(status)) {
+    return 'plný, nepřijímá nové změny'
+  }
+  const reason = status.type === 'Error' ? ` (${status.error.type})` : ''
+  return stateLabels[status.type] + reason
+}
+
 const formatTime = (time: number) =>
   new Date(time).toLocaleString('cs-CZ', {
     dateStyle: 'medium',
     timeStyle: 'short'
   })
+
+const formatSpace = (bytes: number) => {
+  const megabytes = bytes / 1024 / 1024
+  return megabytes < 0.1
+    ? 'méně než 0,1 MB'
+    : `${megabytes.toLocaleString('cs-CZ', { maximumFractionDigits: 1 })} MB`
+}
 
 const succeeds = async (change: () => unknown) => {
   try {
@@ -88,13 +107,29 @@ const ServerStates = ({ sync }: Pick<LocalDatabase, 'sync'>) => {
             )}
           </p>
           <p className="text-sm text-fg-subtle">
-            Stav: {stateLabels[status.type]}
-            {status.type === 'Error' && ` (${status.error.type})`}
+            Stav: {describeState(status)}
             {syncedAt && `, poslední synchronizace ${formatTime(syncedAt)}`}
           </p>
         </li>
       ))}
     </ul>
+  )
+}
+
+const UsedSpace = ({
+  sync,
+  databaseNumber
+}: Pick<LocalDatabase, 'sync'> & { databaseNumber: string }) => {
+  const servers = useSyncExternalStore(sync.servers.subscribe, sync.servers.get)
+  const { data: usedSpace } = useQuery({
+    queryKey: ['usedSpace', databaseNumber, servers],
+    queryFn: sync.loadUsedSpace,
+    placeholderData: keepPreviousData
+  })
+  return usedSpace === undefined ? null : (
+    <p className="text-sm text-fg-subtle">
+      Obsazené místo na každém serveru: {formatSpace(usedSpace)}
+    </p>
   )
 }
 
@@ -153,7 +188,9 @@ export const SyncSettings = ({
   databaseNumber
 }: Pick<LocalDatabase, 'sync'> & { databaseNumber: string }) => {
   const relay = useSyncExternalStore(sync.relay.subscribe, sync.relay.get)
-  const [main] = useSyncExternalStore(sync.servers.subscribe, sync.servers.get)
+  const servers = useSyncExternalStore(sync.servers.subscribe, sync.servers.get)
+  const [main] = servers
+  const isAnyFull = servers.some(({ status }) => isServerFull(status))
   const restore = useSyncExternalStore(sync.restore.subscribe, sync.restore.get)
 
   return (
@@ -165,8 +202,10 @@ export const SyncSettings = ({
           nebo se databáze nikdy nesynchronizovala.
         </p>
       )}
+      <FullServerNotice sync={sync} />
       <ServerStates sync={sync} />
-      <details open={!relay}>
+      {relay && <UsedSpace sync={sync} databaseNumber={databaseNumber} />}
+      <details open={!relay || isAnyFull}>
         <summary className="cursor-pointer py-1 font-medium">
           Nastavení synchronizace
         </summary>

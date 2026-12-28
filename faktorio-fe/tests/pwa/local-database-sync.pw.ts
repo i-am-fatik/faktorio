@@ -27,6 +27,7 @@ import {
   fillRestore,
   importDatabase,
   leaveOldDatabase,
+  measureScreen,
   noisePicture,
   openForm,
   origin,
@@ -496,7 +497,138 @@ test('says whether the device is synced', async ({ browser }) => {
   await restartRelay()
   await expect(status).toHaveText('Synchronizováno', { timeout: 30_000 })
   await restartRelay(() => false)
-  await expect(status).toHaveText('Synchronizace selhala', { timeout: 30_000 })
+  await expect(status).toHaveText('Server je plný', { timeout: 30_000 })
+})
+
+const usedSpace = (page: Page) => page.getByText('Obsazené místo')
+
+test('shows the used space once, the same for one server and for two', async ({
+  browser
+}) => {
+  const { page } = await openDevice(browser)
+  await page.setViewportSize({ width: 375, height: 800 })
+  await leaveOldDatabase(page, await createOldDatabase())
+  await page.goto(`${origin}/local-dbs`)
+  await expect(page.getByText('Otevřená databáze:')).toBeVisible()
+  await expect(usedSpace(page)).toHaveCount(0)
+  await shareDatabase(page)
+  await expect(usedSpace(page)).toHaveText(
+    'Obsazené místo na každém serveru: méně než 0,1 MB'
+  )
+
+  await page.goto(`${origin}/my-details`)
+  const picture = await noisePicture(page, 225, 225)
+  await page.getByLabel('Nahrát logo na fakturu').setInputFiles({
+    name: 'logo.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(picture, 'base64')
+  })
+  await expect(page.getByText('Logo bylo úspěšně nahráno')).toBeVisible()
+  await syncChange(page, () => button(page, 'Uložit').click())
+  await page.goto(`${origin}/local-dbs`)
+  await expect(usedSpace(page)).toHaveText(
+    /^Obsazené místo na každém serveru: 0,[1-9] MB$/
+  )
+
+  const backup = await openTestRelay(await findFreePort())
+  await addServer(page, backup.url)
+  await expect(usedSpace(page)).toHaveCount(1)
+  expect((await measureScreen(page)).overflow).toBe(0)
+  await turnSyncOff(page)
+  await expect(usedSpace(page)).toHaveCount(0)
+  await backup.stop()
+})
+
+const openLimitedRelay = async () => {
+  const space = { limit: Infinity }
+  const limited = await openTestRelay(
+    await findFreePort(),
+    (_, bytes) => bytes <= space.limit
+  )
+  return { limited, space }
+}
+
+const fullServer = (page: Page, address: string) =>
+  page.getByRole('alert').filter({ hasText: `Server ${address} je plný` })
+
+test('names a full main server and sends the change once there is space', async ({
+  browser
+}) => {
+  const { limited, space } = await openLimitedRelay()
+  const { page: first } = await openDevice(browser)
+  const { page: second } = await openDevice(browser)
+  await first.setViewportSize({ width: 375, height: 800 })
+  await leaveOldDatabase(first, await createOldDatabase())
+  const phrase = await shareDatabase(first, limited.url)
+  await restoreDatabase(second, 'druhe', phrase, limited.url)
+  await expect(serverRow(second, limited.url)).toContainText(
+    'Stav: synchronizováno'
+  )
+
+  space.limit = 0
+  await createInvoice(first, '2026-001')
+  await first.goto(`${origin}/invoices`)
+  const notice = fullServer(first, limited.url)
+  await expect(notice).toContainText('Nové změny na něj neodcházejí')
+  await expect(notice).toContainText('nová čísla faktur jsou prozatímní')
+  await expect(notice).not.toContainText('Kam změny dál odcházejí')
+  await expect(invoice(first, '2026-001')).toBeVisible()
+  expect((await measureScreen(first)).overflow).toBe(0)
+  await notice.getByRole('link', { name: 'Přidejte další server' }).click()
+  await expect(first.getByLabel('Adresa dalšího serveru')).toBeVisible()
+  await expect(serverRow(first, limited.url)).toContainText('Stav: plný')
+  await expect(notice).toBeVisible()
+  expect((await measureScreen(first)).overflow).toBe(0)
+
+  await second.reload()
+  await expect(serverRow(second, limited.url)).toContainText(
+    'Stav: synchronizováno'
+  )
+  await expect(fullServer(second, limited.url)).toHaveCount(0)
+
+  space.limit = Infinity
+  await first.goto(`${origin}/invoices`)
+  await expect(first.getByRole('status')).toHaveText('Synchronizováno')
+  await expect(notice).toHaveCount(0)
+  await second.goto(`${origin}/invoices`)
+  await expect(invoice(second, '2026-001')).toBeVisible()
+  await limited.stop()
+})
+
+test('says that another server still takes the changes', async ({
+  browser
+}) => {
+  const { limited, space } = await openLimitedRelay()
+  const { page } = await openDevice(browser)
+  await leaveOldDatabase(page, await createOldDatabase())
+  await shareDatabase(page)
+  await addServer(page, limited.url)
+  space.limit = 0
+  await createInvoice(page, '2026-001')
+  await page.goto(`${origin}/invoices`)
+  const notice = fullServer(page, limited.url)
+  await expect(notice).toContainText(`Kam změny dál odcházejí: ${relay.url}`)
+  await expect(notice).not.toContainText('hlavní server')
+  await expect(page.getByRole('status')).toHaveText('Synchronizováno')
+
+  space.limit = Infinity
+  await page.goto(`${origin}/local-dbs`)
+  await expect(serverRow(page, limited.url)).toContainText(
+    'Stav: synchronizováno'
+  )
+  await openSyncSettings(page)
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: limited.url })
+    .getByRole('button', { name: 'Zvolit jako hlavní' })
+    .click()
+  await expect(serverRow(page, limited.url)).toContainText('Hlavní')
+  space.limit = 0
+  await createInvoice(page, '2026-002')
+  await page.goto(`${origin}/invoices`)
+  await notice.getByRole('link', { name: 'Zvolte jiný hlavní server' }).click()
+  await expect(button(page, 'Zvolit jako hlavní')).toBeVisible()
+  await limited.stop()
 })
 
 test('marks a number as provisional until the device syncs', async ({

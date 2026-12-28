@@ -3,6 +3,7 @@ import {
   constVoid,
   createOwnerWebSocketTransport,
   createStore,
+  getOrThrow,
   hexToBytes,
   isNonEmptyArray,
   mapArray,
@@ -282,6 +283,9 @@ export const openSync = async (
     )
   }
 
+  const loadUsedSpace = async () =>
+    getOrThrow(await evolu.loadOwnerUsage(evolu.appOwner))?.storedBytes ?? 0
+
   const isStillMain = async (main: RelayUrl) =>
     ((await loadServers(evolu))[0] ?? main) === main
   const bringUpToDate = async () => {
@@ -354,6 +358,7 @@ export const openSync = async (
     status,
     restore,
     findProvisionalNumbers,
+    loadUsedSpace,
     turnOn,
     turnOff,
     addServer,

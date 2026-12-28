@@ -201,6 +201,24 @@ it('gives the relay nothing it can read', async () => {
   }
 })
 
+it('counts the used space as the relay counts it for its limit', async () => {
+  let countedByRelay = 0
+  const counting = await openTestRelay(await findFreePort(), (_, bytes) => {
+    countedByRelay = bytes
+    return true
+  })
+  const { evolu, deps } = await openTestDevice()
+  const sync = await openSync(evolu, deps)
+  expect(await sync.loadUsedSpace()).toBe(0)
+  connectToRelays(evolu, [counting.url])
+  await saveInvoice({ evolu }, '2026-001')
+  expect(await finishSync(evolu, deps, counting.url, timeout)).toBe(true)
+
+  expect(countedByRelay).toBeGreaterThan(0)
+  expect(await sync.loadUsedSpace()).toBe(countedByRelay)
+  await counting.stop()
+})
+
 it('asks for a sync after it is turned off only when it has synced before', async () => {
   const { evolu, deps } = await openTestDevice()
   const sync = await openSync(evolu, deps)
