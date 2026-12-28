@@ -76,6 +76,12 @@ export const evoluSchema = {
   ...invoicingTables,
   sync_server: { id: id('SyncServer'), address: text },
   main_sync_server: { id: id('MainSyncServer'), address: text },
+  shared_settings_use: {
+    id: id('SharedSettingsUse'),
+    state: text,
+    servers: text,
+    leaving: text
+  },
   _recovery_phrase: { id: id('RecoveryPhrase'), words: text }
 }
 

@@ -218,6 +218,11 @@ const releasedColumns = {
   },
   sync_server: { address: 'text' },
   main_sync_server: { address: 'text' },
+  shared_settings_use: {
+    state: 'text',
+    servers: 'text',
+    leaving: 'text'
+  },
   _recovery_phrase: { words: 'text' }
 }
 

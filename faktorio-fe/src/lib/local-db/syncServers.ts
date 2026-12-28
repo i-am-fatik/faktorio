@@ -47,6 +47,9 @@ export const loadServers = async (evolu: LocalEvolu) =>
 export const hasListedServers = async (evolu: LocalEvolu) =>
   (await loadRows(evolu)).some(isNotRemoved)
 
+export const hasServerRows = async (evolu: LocalEvolu) =>
+  (await loadRows(evolu)).length > 0
+
 export const subscribeToServers = (
   evolu: LocalEvolu,
   onChanged: (servers: RelayUrl[]) => void
@@ -63,13 +66,21 @@ const serverChange = (address: RelayUrl, isDeleted: SqliteBoolean): Change => ({
   key: address,
   values: { address, isDeleted }
 })
+export const listedServer = (address: RelayUrl) =>
+  serverChange(address, sqliteFalse)
+export const removedServer = (address: RelayUrl) =>
+  serverChange(address, sqliteTrue)
+export const mainServer = (address: RelayUrl): Change => ({
+  table: 'main_sync_server',
+  key: 'main',
+  values: { address }
+})
+
 export const storeServer = (evolu: LocalEvolu, address: RelayUrl) =>
-  storeTogether(evolu, [serverChange(address, sqliteFalse)])
+  storeTogether(evolu, [listedServer(address)])
 
 export const removeStoredServer = (evolu: LocalEvolu, address: RelayUrl) =>
-  storeTogether(evolu, [serverChange(address, sqliteTrue)])
+  storeTogether(evolu, [removedServer(address)])
 
 export const storeMainServer = (evolu: LocalEvolu, address: RelayUrl) =>
-  storeTogether(evolu, [
-    { table: 'main_sync_server', key: 'main', values: { address } }
-  ])
+  storeTogether(evolu, [mainServer(address)])
