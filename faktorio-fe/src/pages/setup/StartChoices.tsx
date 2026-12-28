@@ -12,7 +12,8 @@ const choices = [
   {
     href: '/start/restore',
     label: 'Mám obnovovací frázi',
-    description: 'Vrátím svá data nebo je přidám na další zařízení.',
+    description:
+      'Vrátím svá data, přidám je na další zařízení, nebo pod frází založím vlastní databázi.',
     variant: 'outline'
   },
   {

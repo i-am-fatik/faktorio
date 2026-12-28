@@ -42,6 +42,15 @@ export const findPasswordProblem = (password: string, repeated: string) => {
     : undefined
 }
 
+const passwordAlphabet = 'abcdefghijkmnpqrstuvwxyz23456789'
+
+export const generatePassword = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(20)), (byte) =>
+    passwordAlphabet.charAt(byte % passwordAlphabet.length)
+  )
+    .join('')
+    .replace(/.{5}(?=.)/g, '$&-')
+
 export const findNameProblem = (name: string) => {
   if (!name) {
     return 'Název databáze nemůže být prázdný.'
