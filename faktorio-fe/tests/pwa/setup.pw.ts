@@ -291,7 +291,7 @@ test('restores the data and corrects a mistyped password', async ({
   await page.getByLabel('Obnovovací fráze').fill(phrase.replaceAll(' ', '\n'))
   await page.getByLabel('Heslo k frázi, pokud').fill('louka sponka baterka')
   await button(page, 'Obnovit data').click()
-  const heldNothing = page.getByRole('heading', { name: 'Server nic neměl' })
+  const heldNothing = page.getByRole('heading', { name: 'Pod tímto heslem tu nic není' })
   await expect(heldNothing).toBeVisible()
   await page.reload()
   await expect(heldNothing).toBeVisible()
@@ -422,7 +422,7 @@ for (const width of [375, 1280]) {
 
     const other = await openTestRelay(await findFreePort())
     await restore(page, phrase, password, other.url)
-    await expectFit('Server nic neměl')
+    await expectFit('Pod tímto heslem tu nic není')
     await other.stop()
   })
 }
@@ -486,7 +486,7 @@ test('keeps the default server chosen when the entry is corrected', async ({
   await second.getByLabel('Heslo k frázi, pokud').fill(password)
   await button(second, 'Obnovit data').click()
   await expect(
-    second.getByRole('heading', { name: 'Server nic neměl' })
+    second.getByRole('heading', { name: 'Pod tímto heslem tu nic není' })
   ).toBeVisible()
   await button(second, 'Opravit údaje').click()
   await expect(second.getByLabel('Server AGORA.GRIPE')).toBeChecked()

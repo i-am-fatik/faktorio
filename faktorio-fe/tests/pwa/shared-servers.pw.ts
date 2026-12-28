@@ -206,6 +206,11 @@ test('separates two people of one phrase and offers the servers of one to the ot
   await expect(
     alone.page.getByRole('heading', { name: 'Server nic neměl' })
   ).toBeVisible()
+  await expect(
+    alone.page.getByRole('link', { name: 'Pokračovat s prázdnou databází' })
+  ).toBeVisible()
+  await expect(button(alone.page, 'Opravit údaje')).toBeVisible()
+  await expect(alone.page.getByText(next.url)).toBeHidden()
 
   for (const { readWritten } of [jana, petr, alone]) {
     const written = await readWritten()
@@ -359,6 +364,179 @@ test('starts an own database only with a password, which can be generated', asyn
   await restoreOwn(phone, phrase, generated)
   await phone.goto(`${origin}/contacts`)
   await expect(contact(phone, client)).toBeVisible()
+})
+
+const nothingHere = (page: Page) =>
+  page.getByRole('heading', { name: 'Pod tímto heslem tu nic není' })
+
+const restoreNothing = async (
+  page: Page,
+  phrase: string,
+  password = petrsPassword
+) => {
+  await page.goto(`${origin}/start/restore`)
+  await page.getByLabel('Obnovovací fráze').fill(phrase)
+  await page.getByLabel('Heslo k frázi, pokud ho databáze má').fill(password)
+  await button(page, 'Obnovit data').click()
+}
+
+const startAgainWith = async (page: Page, password: string) => {
+  await page.getByLabel('Heslo znovu').fill(password)
+  await button(page, 'Založit databázi').click()
+}
+
+test('starts a database with the shared servers after a password without data', async ({
+  browser
+}) => {
+  const gate = await openTestGate(next.url, await findFreePort())
+  next = { ...next, url: gate.url }
+  const { jana, phrase } = await createFamily(browser)
+  await addContact(jana.page, client)
+  await openSettings(jana.page)
+  await shareNext(jana.page)
+
+  await expectServers(jana.page, [next.url, old.url])
+  const connectedBefore = gate.handshakes.length
+
+  const petr = await openDevice(browser)
+  await petr.page.setViewportSize({ width: 375, height: 700 })
+  await restoreNothing(petr.page, phrase)
+  await expect(nothingHere(petr.page)).toBeVisible()
+  await expect(
+    petr.page.getByText(`používají servery: ${next.url}`)
+  ).toBeVisible()
+  await expect(petr.page.getByText(`Hlavní server: ${next.url}`)).toBeVisible()
+  expect(await measureScreen(petr.page)).toEqual({
+    overflow: 0,
+    cutTexts: 0,
+    mainActions: 1,
+    fieldsWithoutLabel: 0
+  })
+
+  await startAgainWith(petr.page, 'petr skala potok')
+  await expect(petr.page.getByText('Heslo se liší')).toBeVisible()
+  await expect(button(petr.page, 'Opravit údaje')).toBeEnabled()
+  await button(petr.page, 'Založit databázi').click()
+  await expect(petr.page.getByText('Heslo se liší')).toBeVisible()
+  expect(gate.handshakes).toHaveLength(connectedBefore)
+
+  await petr.page.getByLabel(`Odebrat i můj server ${old.url}`).focus()
+  await petr.page.keyboard.press('Space')
+  await petr.page.getByLabel('Heslo znovu').fill(petrsPassword)
+  await petr.page.keyboard.press('Enter')
+  await petr.page.waitForURL(`${origin}/start/details`)
+  await expectServers(petr.page, [next.url])
+  await petr.page.goto(`${origin}/contacts`)
+  await expect(
+    petr.page.getByRole('heading', { name: 'Kontakty' })
+  ).toBeVisible()
+  await expect(contact(petr.page, client)).toBeHidden()
+  const written = await petr.readWritten()
+  for (const secret of [phrase, petrsPassword]) {
+    expect(written).not.toContain(secret)
+  }
+})
+
+test('starts a database with the entered server when nobody shares', async ({
+  browser
+}) => {
+  const { phrase } = await createFamily(browser)
+  const { page } = await openDevice(browser)
+  await restoreNothing(page, phrase)
+  await expect(page.getByText('zatím nikdo servery nesdílí')).toBeVisible()
+  await startAgainWith(page, petrsPassword)
+  await page.waitForURL(`${origin}/start/details`)
+  await expectServers(page, [old.url])
+  await expect(page.getByText('nic neměl')).toBeHidden()
+})
+
+test('starts without the shared settings and offers them once they arrive', async ({
+  browser
+}) => {
+  const { jana, phrase } = await createFamily(browser)
+  await shareNext(jana.page)
+  const sharedNumber = await jana.page.getByTestId('shared-number').innerText()
+  await old.stop()
+  let isSharedAllowed = false
+  old = await openTestRelay(
+    defaultServerPort,
+    () => true,
+    (ownerId) => isSharedAllowed || ownerId !== sharedNumber
+  )
+  const { page } = await openDevice(browser)
+  await restoreNothing(page, phrase)
+  await expect(page.getByText('Hledám servery')).toBeVisible()
+  await startAgainWith(page, petrsPassword)
+  await page.waitForURL(`${origin}/start/details`)
+  isSharedAllowed = true
+  await expect(serverRow(jana.page, old.url)).toContainText('synchronizováno')
+  await page.goto(`${origin}/invoices`)
+  await expect(offer(page)).toContainText(`Nové servery: ${next.url}`)
+})
+
+test('starts no database under a short password', async ({ browser }) => {
+  const { jana, phrase } = await createFamily(browser)
+  await shareNext(jana.page)
+  const { page } = await openDevice(browser)
+  await restoreNothing(page, phrase, 'kratke')
+  await expect(page.getByText('má méně než 12 znaků')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('má méně než 12 znaků')).toBeVisible()
+  await expect(button(page, 'Založit databázi')).toBeHidden()
+  await expect(page.getByText(next.url)).toBeHidden()
+  await button(page, 'Opravit údaje').click()
+  await expect(page.getByLabel('Obnovovací fráze')).toHaveValue(phrase)
+})
+
+test('keeps the servers of data written before the user confirms', async ({
+  browser
+}) => {
+  const { jana, phrase } = await createFamily(browser)
+  await shareNext(jana.page)
+  const { page } = await openDevice(browser)
+  await restoreNothing(page, phrase)
+  await expect(page.getByText(`Hlavní server: ${next.url}`)).toBeVisible()
+  await old.stop()
+  await expect(page.getByRole('status')).toHaveText('Server nedostupný')
+  const otherTab = await page.context().newPage()
+  await addContact(otherTab, 'Odběratel Beta')
+  await otherTab.close()
+
+  await startAgainWith(page, petrsPassword)
+  await page.waitForURL(`${origin}/invoices`)
+  await expect(offer(page)).toContainText(`Nové servery: ${next.url}`)
+  old = await openTestRelay(defaultServerPort)
+  await expectServers(page, [old.url])
+  await page.goto(`${origin}/contacts`)
+  await expect(contact(page, 'Odběratel Beta')).toBeVisible()
+})
+
+test('shows the data that arrives while the user decides', async ({
+  browser
+}) => {
+  const { phrase } = await createFamily(browser)
+  const phone = await openDevice(browser)
+  await restoreNothing(phone.page, phrase)
+  await expect(nothingHere(phone.page)).toBeVisible()
+  const notebook = await openDevice(browser)
+  await startOwn(notebook.page, phrase, petrsPassword)
+  await addContact(notebook.page, 'Odběratel Beta')
+  await phone.page.waitForURL(`${origin}/invoices`)
+})
+
+test('offers the shared servers in an empty database that was left', async ({
+  browser
+}) => {
+  const { jana, phrase } = await createFamily(browser)
+  await shareNext(jana.page)
+  const { page } = await openDevice(browser)
+  await restoreNothing(page, phrase)
+  await expect(nothingHere(page)).toBeVisible()
+  await page.goto(`${origin}/invoices`)
+  await expect(offer(page)).toContainText(`Nové servery: ${next.url}`)
+  await button(page, 'Převzít nastavení').click()
+  await expect(offer(page)).toBeHidden()
+  await expectServers(page, [next.url, old.url])
 })
 
 test('finishes the start once the server answers, also after a reload', async ({
