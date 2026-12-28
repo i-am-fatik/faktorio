@@ -13,7 +13,7 @@ import { succeeds } from '@/lib/succeeds'
 
 type Sync = LocalDatabase['sync']
 
-const ServerNames = ({
+export const ServerNames = ({
   label,
   servers
 }: {
@@ -40,6 +40,36 @@ const answer = async (
   }
 }
 
+export const StayingServers = ({
+  servers,
+  left,
+  onChange
+}: {
+  servers: RelayUrl[]
+  left: RelayUrl[]
+  onChange: (left: RelayUrl[]) => void
+}) => {
+  const id = useId()
+  return servers.map((url) => (
+    <div key={url} className="flex items-center gap-2">
+      <Checkbox
+        id={`${id}-${url}`}
+        checked={left.includes(url)}
+        onCheckedChange={(isChecked) =>
+          onChange(
+            isChecked === true
+              ? [...left, url]
+              : left.filter((server) => server !== url)
+          )
+        }
+      />
+      <Label htmlFor={`${id}-${url}`} className="break-all">
+        Odebrat i můj server {url}
+      </Label>
+    </div>
+  ))
+}
+
 const SettingsOffer = ({
   sync,
   offer,
@@ -49,7 +79,6 @@ const SettingsOffer = ({
   offer: Offer
   silentMain?: RelayUrl
 }) => {
-  const id = useId()
   const [alsoLeft, setAlsoLeft] = useState<RelayUrl[]>([])
   const [isTaking, setIsTaking] = useState(false)
 
@@ -92,24 +121,11 @@ const SettingsOffer = ({
             vaše zařízení.
           </p>
         )}
-        {offer.staying.map((url) => (
-          <div key={url} className="flex items-center gap-2">
-            <Checkbox
-              id={`${id}-${url}`}
-              checked={alsoLeft.includes(url)}
-              onCheckedChange={(isChecked) =>
-                setAlsoLeft((left) =>
-                  isChecked === true
-                    ? [...left, url]
-                    : left.filter((server) => server !== url)
-                )
-              }
-            />
-            <Label htmlFor={`${id}-${url}`} className="break-all">
-              Odebrat i můj server {url}
-            </Label>
-          </div>
-        ))}
+        <StayingServers
+          servers={offer.staying}
+          left={alsoLeft}
+          onChange={setAlsoLeft}
+        />
         <div className="flex flex-wrap gap-2 pt-1">
           <Button size="sm" disabled={isTaking} onClick={take}>
             {isTaking ? 'Přebírám...' : 'Převzít nastavení'}
