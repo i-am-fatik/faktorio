@@ -440,7 +440,7 @@ test('finishes the setup with a keyboard only', async ({ browser }) => {
     await page.keyboard.type(text)
   }
   const chooseOwnServer = async () => {
-    await reach(page, page.getByLabel('Server Faktoria'))
+    await reach(page, page.getByLabel('Server AGORA.GRIPE'))
     await page.keyboard.press('ArrowDown', { delay: 100 })
     await type('Adresa vlastního serveru', ownServer.url)
   }
@@ -463,7 +463,7 @@ test('finishes the setup with a keyboard only', async ({ browser }) => {
   await second.keyboard.type(phrase)
   await reach(second, second.getByLabel('Heslo k frázi, pokud'))
   await second.keyboard.type(password)
-  await reach(second, second.getByLabel('Server Faktoria'))
+  await reach(second, second.getByLabel('Server AGORA.GRIPE'))
   await second.keyboard.press('ArrowDown', { delay: 100 })
   await reach(second, second.getByLabel('Adresa vlastního serveru'))
   await second.keyboard.type(ownServer.url)
@@ -489,7 +489,7 @@ test('keeps the default server chosen when the entry is corrected', async ({
     second.getByRole('heading', { name: 'Server nic neměl' })
   ).toBeVisible()
   await button(second, 'Opravit údaje').click()
-  await expect(second.getByLabel('Server Faktoria')).toBeChecked()
+  await expect(second.getByLabel('Server AGORA.GRIPE')).toBeChecked()
   await defaultServer.stop()
 })
 

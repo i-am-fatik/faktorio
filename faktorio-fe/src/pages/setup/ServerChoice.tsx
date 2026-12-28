@@ -25,7 +25,7 @@ export const ServerChoice = ({
       <RadioGroup value={isOwn ? 'own' : 'default'} onValueChange={choose}>
         <div className="flex items-center gap-2">
           <RadioGroupItem value="default" id={`${id}-default`} />
-          <Label htmlFor={`${id}-default`}>Server Faktoria</Label>
+          <Label htmlFor={`${id}-default`}>Server AGORA.GRIPE</Label>
         </div>
         <div className="flex items-center gap-2">
           <RadioGroupItem value="own" id={`${id}-own`} />
