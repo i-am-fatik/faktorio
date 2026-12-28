@@ -1,29 +1,26 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import type { OwnerSyncStatus } from '@evolu/common/local-first'
 import { type FormEvent, useState, useSyncExternalStore } from 'react'
-import { toast } from 'sonner'
 import { FullServerNotice } from '@/components/FullServerNotice'
+import { SharedSettingsNotice } from '@/components/SharedSettingsNotice'
+import { ShareServers } from '@/components/ShareServers'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { LocalDatabase } from '@/lib/local-db/localDatabases'
 import { defaultRelay } from '@/lib/local-db/sync'
-import { isServerFull } from '@/lib/local-db/useSyncStatus'
+import type { Sharing } from '@/lib/local-db/sharedSettingsSync'
+import { describeState, isServerFull } from '@/lib/local-db/useSyncStatus'
+import { succeeds } from '@/lib/succeeds'
 
-const stateLabels = {
-  Synced: 'synchronizováno',
-  Syncing: 'synchronizuji',
-  Disconnected: 'nedostupný, nebo odmítá přístup',
-  Error: 'synchronizace selhala',
-  NoRelays: 'nepřipojeno'
-}
-
-const describeState = (status: OwnerSyncStatus) => {
-  if (isServerFull(status)) {
-    return 'plný, nepřijímá nové změny'
-  }
-  const reason = status.type === 'Error' ? ` (${status.error.type})` : ''
-  return stateLabels[status.type] + reason
+const askToShare: Sharing = {
+  isShared: (servers) =>
+    confirm(
+      `Sdílet změnu s ostatními, kdo mají stejnou frázi? Nabídnou se jim servery: ${servers.join(', ')}. Když je sdílet nechcete, změna zůstane jen u vás.`
+    ),
+  isUnreachedAccepted: (removed) =>
+    confirm(
+      `Server ${removed} nepotvrdil, že společné nastavení přijal. Kdo zná jen jeho, se o změně nedozví. Odebrat ho i tak?`
+    )
 }
 
 const formatTime = (time: number) =>
@@ -37,16 +34,6 @@ const formatSpace = (bytes: number) => {
   return megabytes < 0.1
     ? 'méně než 0,1 MB'
     : `${megabytes.toLocaleString('cs-CZ', { maximumFractionDigits: 1 })} MB`
-}
-
-const succeeds = async (change: () => unknown) => {
-  try {
-    await change()
-    return true
-  } catch (error) {
-    toast.error((error as Error).message)
-    return false
-  }
 }
 
 const ServerForm = ({
@@ -139,23 +126,30 @@ const ServerControls = ({ sync }: Pick<LocalDatabase, 'sync'>) => {
 
   const remove = (url: typeof main.url) =>
     succeeds(() =>
-      sync.removeServer(url, (unsynced) => {
-        const warning =
-          unsynced.length > 0
-            ? `Zařízení není synchronizované s ${unsynced.join(', ')}. Změny uložené jen tam se mohou ztratit. `
-            : ''
-        return confirm(
-          `${warning}Odebrat server ${url}? Zašifrovaná data na něm zůstanou, dokud je nesmaže jeho provozovatel. Nechte ho běžet, dokud se nesynchronizují všechna vaše zařízení.`
-        )
-      })
+      sync.removeServer(
+        url,
+        (unsynced) => {
+          const warning =
+            unsynced.length > 0
+              ? `Zařízení není synchronizované s ${unsynced.join(', ')}. Změny uložené jen tam se mohou ztratit. `
+              : ''
+          return confirm(
+            `${warning}Odebrat server ${url}? Zašifrovaná data na něm zůstanou, dokud je nesmaže jeho provozovatel. Nechte ho běžet, dokud se nesynchronizují všechna vaše zařízení.`
+          )
+        },
+        askToShare
+      )
     )
 
   const chooseMain = (url: typeof main.url) =>
     succeeds(() =>
-      sync.chooseMainServer(url, () =>
-        confirm(
-          'Zařízení není synchronizované se všemi servery. Zařízení, které se o změně nedozví včas, může vystavit stejné číslo faktury. Změnit hlavní server přesto?'
-        )
+      sync.chooseMainServer(
+        url,
+        () =>
+          confirm(
+            'Zařízení není synchronizované se všemi servery. Zařízení, které se o změně nedozví včas, může vystavit stejné číslo faktury. Změnit hlavní server přesto?'
+          ),
+        askToShare
       )
     )
 
@@ -195,6 +189,10 @@ export const SyncSettings = ({
   const servers = useSyncExternalStore(sync.servers.subscribe, sync.servers.get)
   const [main] = servers
   const isAnyFull = servers.some(({ status }) => isServerFull(status))
+  const { move, isStarting } = useSyncExternalStore(
+    sync.settings.state.subscribe,
+    sync.settings.state.get
+  )
   const restore = useSyncExternalStore(sync.restore.subscribe, sync.restore.get)
 
   return (
@@ -207,6 +205,7 @@ export const SyncSettings = ({
         </p>
       )}
       <FullServerNotice sync={sync} />
+      <SharedSettingsNotice sync={sync} showsKept />
       <ServerStates sync={sync} />
       {relay && <UsedSpace sync={sync} databaseNumber={databaseNumber} />}
       <details open={!relay || isAnyFull}>
@@ -233,12 +232,29 @@ export const SyncSettings = ({
                 Servery v seznamu používají všechna vaše zařízení. Podle
                 hlavního se pozná, jestli je zařízení synchronizované.
               </p>
-              <ServerControls sync={sync} />
-              <ServerForm
-                label="Adresa dalšího serveru"
-                action="Přidat server"
-                onSubmit={sync.addServer}
-              />
+              {isStarting ? (
+                <ServerForm
+                  key={main.url}
+                  label="Opravit adresu serveru"
+                  action="Použít adresu"
+                  initialAddress={main.url}
+                  onSubmit={sync.turnOn}
+                />
+              ) : move ? (
+                <p className="text-sm">
+                  Servery půjde změnit, až se přechod dokončí nebo ho zrušíte.
+                </p>
+              ) : (
+                <>
+                  <ServerControls sync={sync} />
+                  <ServerForm
+                    label="Adresa dalšího serveru"
+                    action="Přidat server"
+                    onSubmit={(address) => sync.addServer(address, askToShare)}
+                  />
+                </>
+              )}
+              <ShareServers sync={sync} />
               {relay ? (
                 <Button variant="outline" onClick={sync.turnOff}>
                   Vypnout synchronizaci

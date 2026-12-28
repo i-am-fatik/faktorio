@@ -18,6 +18,7 @@ import { EmptyList } from '@/components/EmptyList'
 import { useQueryParamState } from './useQueryParamState'
 import { MarkAsPaidDialog } from './MarkAsPaidDialog'
 import { FullServerNotice } from '@/components/FullServerNotice'
+import { SharedSettingsNotice } from '@/components/SharedSettingsNotice'
 import { InvoiceNotices } from '@/components/InvoiceNotices'
 import { IssuedInvoiceTable } from '@/components/IssuedInvoiceTable'
 import { InvoicesDownloadButton } from './InvoicesDownloadButton'
@@ -133,6 +134,7 @@ export function InvoiceListPage() {
       {localDatabase && (
         <div className="m-4 empty:hidden">
           <FullServerNotice sync={localDatabase.sync} />
+          <SharedSettingsNotice sync={localDatabase.sync} />
         </div>
       )}
     </>
