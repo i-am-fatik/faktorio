@@ -272,6 +272,7 @@ test('opens, exports and deletes a database with a keyboard only', async ({
   await expect(openButton(page, databaseName)).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(`${origin}/invoices`)
+  await expect(page.getByRole('heading', { name: 'Faktury' })).toBeVisible()
 
   await page.goto(`${origin}/local-dbs`)
   await expect(openDatabaseHeading(page, databaseName)).toBeVisible()
