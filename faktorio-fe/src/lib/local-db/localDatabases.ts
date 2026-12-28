@@ -31,7 +31,7 @@ import {
   openMigratedDatabase,
   readDatabaseFile
 } from './initSql'
-import { databaseTitle } from './localUser'
+import { databaseTitle, findPasswordProblem } from './localUser'
 import { openProjection } from './projection'
 import {
   forgetPhraseSaved,
@@ -435,7 +435,10 @@ export const addSharedDatabase = (
     if (isNew) {
       rememberStarted(ownerId)
     } else {
-      rememberRestored(ownerId)
+      rememberRestored(
+        ownerId,
+        findPasswordProblem(password, password) !== undefined
+      )
     }
     rememberPhraseSaved(ownerId)
     await storeNamedOwner(secret, name, password ? mnemonic.value : undefined)

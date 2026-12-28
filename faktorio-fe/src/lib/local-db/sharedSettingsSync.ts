@@ -24,6 +24,7 @@ import {
 import { watchSilence } from './silentServer'
 import { type Change, storeTogether } from './storedChanges'
 import {
+  hasListedServers,
   listedServer,
   loadServers,
   mainServer,
@@ -57,6 +58,7 @@ export const openSharedSettings = async ({
   listServers,
   storeFirstServer,
   isConnected,
+  isSharedSynced,
   finishSync,
   startMark
 }: {
@@ -70,6 +72,7 @@ export const openSharedSettings = async ({
   listServers: () => readonly RelayUrl[]
   storeFirstServer: () => Promise<void>
   isConnected: (synced: SharedEvolu, url: RelayUrl) => boolean
+  isSharedSynced: () => boolean
   finishSync: (
     synced: LocalEvolu | SharedEvolu,
     url: RelayUrl
@@ -81,6 +84,7 @@ export const openSharedSettings = async ({
     isEqual
   )
   const use = createStore(await loadUse(evolu), isEqual)
+  const isSharedKnown = createStore(false)
   const isMainSilent = createStore(false)
   const unsyncedBeforeMove = createStore<RelayUrl[]>([], isEqual)
 
@@ -110,7 +114,7 @@ export const openSharedSettings = async ({
 
   const describe = () => {
     const isReady =
-      shared !== null && restore.get() === 'done' && !isStarting.get()
+      shared !== null && restore.get() !== 'pending' && !isStarting.get()
     const current = use.get()
     return {
       number: shared?.appOwner.id ?? null,
@@ -118,6 +122,7 @@ export const openSharedSettings = async ({
       isMainSilent: isMainSilent.get(),
       isUsed: current.taken.length > 0,
       shared: sharedServers.get(),
+      isSharedKnown: isSharedKnown.get(),
       leftovers: intersection(listServers(), findAddedToRemove(current)),
       offer: isReady
         ? findOffer(sharedServers.get(), [...listServers()], current)
@@ -129,6 +134,13 @@ export const openSharedSettings = async ({
   }
   const state = createStore(describe(), isEqual)
   const refresh = () => state.set(describe())
+
+  const learnShared = async () => {
+    if (shared && !isSharedKnown.get() && isSharedSynced()) {
+      sharedServers.set(await loadShared(shared))
+      isSharedKnown.set(true)
+    }
+  }
 
   const forgetAddedExcept = (waiting: RelayUrl[]) =>
     difference(listServers(), waiting).map((url) =>
@@ -193,11 +205,21 @@ export const openSharedSettings = async ({
     await store([...changes, ...sharedBy(chosen)])
   }
 
-  const take = async (offered: RelayUrl[], alsoLeft: RelayUrl[] = []) => {
-    await storeFirstServer()
-    const missing = difference(offered, await loadServers(evolu))
+  const take = async (
+    offered: RelayUrl[],
+    alsoLeft: RelayUrl[] = [],
+    isStillWanted = async () => true
+  ) => {
+    const unlisted = (await hasListedServers(evolu))
+      ? []
+      : listServers().slice(0, 1)
+    const missing = difference(offered, unlisted, await loadServers(evolu))
     const { taken } = await loadUse(evolu)
+    if (!(await isStillWanted())) {
+      return false
+    }
     await store([
+      ...unlisted.flatMap((url) => [listedServer(url), mainServer(url)]),
       ...missing.map(listedServer),
       ...missing.map((url) => addedServerChange(url, true)),
       settingsUseChange('taking', { servers: offered, leaving: alsoLeft }),
@@ -206,6 +228,7 @@ export const openSharedSettings = async ({
       })
     ])
     await move()
+    return true
   }
 
   const keep = async (offered: RelayUrl[]) => {
@@ -274,7 +297,7 @@ export const openSharedSettings = async ({
   let isRunning = false
   const move = async (): Promise<void> => {
     const current = use.get()
-    if (isRunning || !relay.get() || restore.get() !== 'done') {
+    if (isRunning || !relay.get() || restore.get() === 'pending') {
       return
     }
     const removedElsewhere = isMoving(current)
@@ -335,6 +358,7 @@ export const openSharedSettings = async ({
       use.subscribe(moveOn),
       ...[
         sharedServers,
+        isSharedKnown,
         use,
         isStarting,
         isMainSilent,
@@ -360,6 +384,7 @@ export const openSharedSettings = async ({
     keep,
     move,
     continueMove,
+    learnShared,
     isStarting: isStarting.get,
     finishStart: ownStart.finish,
     start

@@ -127,10 +127,16 @@ export const rememberSharing = (
   storage: DeviceStorage = localStorage
 ) => storage.setItem(lastSyncedWriteKey(ownerId), beforeAllWrites)
 
+const restoredWithShortPassword = 'short password'
 export const rememberRestored = (
   ownerId: OwnerId,
+  isPasswordShort: boolean,
   storage: DeviceStorage = localStorage
-) => storage.setItem(restoredKey(ownerId), 'true')
+) =>
+  storage.setItem(
+    restoredKey(ownerId),
+    isPasswordShort ? restoredWithShortPassword : 'true'
+  )
 
 export const rememberStarted = (
   ownerId: OwnerId,
@@ -280,16 +286,31 @@ export const openSync = async (
   const restore = createStore<'pending' | 'empty' | 'done'>(
     isRestoring() ? 'pending' : 'done'
   )
+  const isPasswordShort =
+    storage.getItem(restoredKey(ownerId)) === restoredWithShortPassword
+  const finishRestore = () => {
+    storage.removeItem(restoredKey(ownerId))
+    restore.set('done')
+  }
   const checkRestore = async () => {
-    if (!isRestoring()) {
-      return
-    }
-    if (await holdsNothing(evolu)) {
+    const isEmpty = isRestoring() && (await holdsNothing(evolu))
+    if (isEmpty && isRestoring()) {
       restore.set('empty')
     } else {
-      storage.removeItem(restoredKey(ownerId))
-      restore.set('done')
+      finishRestore()
     }
+  }
+  const startNew = async (offered: RelayUrl[], alsoLeft: RelayUrl[] = []) => {
+    const isStillEmpty = async () => {
+      await checkRestore()
+      return restore.get() === 'empty'
+    }
+    const isStarted =
+      offered.length > 0
+        ? await settings.take(offered, alsoLeft, isStillEmpty)
+        : await isStillEmpty()
+    finishRestore()
+    return isStarted
   }
   const readLastSyncedWrite = () => storage.getItem(lastSyncedWriteKey(ownerId))
   const isShared = () => relay.get() !== null || readLastSyncedWrite() !== null
@@ -337,6 +358,12 @@ export const openSync = async (
     storeFirstServer,
     isConnected: (synced, url) =>
       findRelay(synced, deps, url)?.transport.connection.type === 'Open',
+    isSharedSynced: () =>
+      shared !== null &&
+      listServers().some((url) => {
+        const state = findRelay(shared, deps, url)
+        return state && relaySyncStateToStatus(state).type === 'Synced'
+      }),
     finishSync: (synced, url) => finishSync(synced, deps, url, handOverTimeout),
     startMark: {
       isSet: () => storage.getItem(startedKey(ownerId)) !== null,
@@ -380,6 +407,8 @@ export const openSync = async (
     const followOtherTabs = (event: StorageEvent) => {
       if (event.key === key) {
         relay.set(readRelay())
+      } else if (event.key === restoredKey(ownerId)) {
+        checkRestore().catch(console.error)
       }
     }
     const followSync = async () => {
@@ -397,6 +426,7 @@ export const openSync = async (
       if (described.some(({ status }) => status.type === 'Synced')) {
         await checkRestore()
       }
+      settings.learnShared().catch(console.error)
       await settings.finishStart()
       if (isSynced() && restore.get() === 'done' && !settings.isStarting()) {
         await storeFirstServer()
@@ -427,6 +457,8 @@ export const openSync = async (
     servers,
     status,
     restore,
+    startNew,
+    isPasswordShort,
     settings,
     findProvisionalNumbers,
     loadUsedSpace,

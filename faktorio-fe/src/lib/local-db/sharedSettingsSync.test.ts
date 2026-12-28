@@ -12,7 +12,8 @@ import { findFreePort, openTestGate, openTestRelay } from './openTestRelay'
 import {
   loadShared,
   phraseToSharedOwner,
-  settingsUseChange
+  settingsUseChange,
+  storeShared
 } from './sharedSettings'
 import { storeTogether } from './storedChanges'
 import { openSync } from './sync'
@@ -47,7 +48,7 @@ afterEach(async () => {
 const openPerson = async (
   owner = createTestOwner(),
   entered: RelayUrl = old.url,
-  isNew = false
+  mark?: 'started' | 'restored'
 ) => {
   const connections: string[] = []
   const { evolu, openShared, deps } = await openTestDevice(owner, {
@@ -58,8 +59,8 @@ const openPerson = async (
   })
   const shared = await openShared(family)
   const kept = new Map<string, string>()
-  if (isNew) {
-    kept.set(`faktorio_started_${owner.id}`, 'true')
+  if (mark) {
+    kept.set(`faktorio_${mark}_${owner.id}`, 'true')
   }
   const open = async (opensShared = true) => {
     const sync = await openSync(
@@ -93,6 +94,7 @@ const openPerson = async (
     },
     urls: () => opened.sync.servers.get().map(({ url }) => url),
     offer: () => opened.sync.settings.state.get().offer,
+    forgetRestore: () => kept.delete(`faktorio_restored_${owner.id}`),
     isSettled: () =>
       eventually(() => {
         expect(opened.sync.settings.state.get().move).toBeNull()
@@ -666,7 +668,8 @@ describe('taking', () => {
 })
 
 describe('start of an own database', () => {
-  const start = (owner = createTestOwner()) => openPerson(owner, old.url, true)
+  const start = (owner = createTestOwner()) =>
+    openPerson(owner, old.url, 'started')
   const shareNext = async () => {
     const jana = await openSettled()
     await jana.sync.addServer(next.url)
@@ -716,7 +719,7 @@ describe('start of an own database', () => {
     await shareNext()
     const port = await findFreePort()
     const entered = RelayUrl.orThrow(`ws://localhost:${port}/`)
-    const petr = await openPerson(createTestOwner(), entered, true)
+    const petr = await openPerson(createTestOwner(), entered, 'started')
     await petr.addContact('Klient Petra')
     await petr.reload()
     expect(petr.settings.isStarting()).toBe(true)
@@ -736,7 +739,7 @@ describe('start of an own database', () => {
       () => true,
       (ownerId) => ownerId !== family.id
     )
-    const petr = await openPerson(createTestOwner(), refusing.url, true)
+    const petr = await openPerson(createTestOwner(), refusing.url, 'started')
     await petr.isSettled()
     petr.sync.turnOn(old.url)
     await waitForServers(petr, [next.url])
@@ -760,6 +763,129 @@ describe('start of an own database', () => {
     await isStarted(petr)
     later.mockRestore()
     expect(petr.urls()).toEqual([old.url])
+  })
+})
+
+describe('a restore that found nothing', () => {
+  const shareNext = async () => {
+    const jana = await openSettled(undefined, next.url)
+    await jana.settings.share([next.url])
+    const messenger = await openSettled()
+    await messenger.settings.share([next.url])
+  }
+  const restore = (owner = createTestOwner()) =>
+    openPerson(owner, old.url, 'restored')
+  const isEmpty = (person: Person) =>
+    eventually(() => expect(person.sync.restore.get()).toBe('empty'))
+
+  it('is offered the shared servers and moves to them', async () => {
+    await shareNext()
+    const petr = await restore()
+    await isEmpty(petr)
+    await waitForOffer(petr, [next.url])
+    expect(petr.connections).not.toContain(next.url)
+    expect(await petr.sync.startNew([next.url], [old.url])).toBe(true)
+    expect(petr.sync.restore.get()).toBe('done')
+    await waitForServers(petr, [next.url])
+    await petr.isSettled()
+    expect(petr.offer()).toBeNull()
+  })
+
+  it('knows that nobody shares only after the server answered', async () => {
+    const port = await findFreePort()
+    const entered = RelayUrl.orThrow(`ws://localhost:${port}/`)
+    const petr = await openPerson(createTestOwner(), entered, 'restored')
+    expect(petr.settings.state.get().isSharedKnown).toBe(false)
+    const gate = await openTestGate(old.url, port)
+    await eventually(() =>
+      expect(petr.settings.state.get().isSharedKnown).toBe(true)
+    )
+    expect(petr.settings.state.get().shared).toEqual([])
+    gate.stop()
+  })
+
+  it('is offered nothing and moves nowhere while it waits for its data', async () => {
+    await shareNext()
+    await old.stop()
+    const isOwnerAllowed = (ownerId: string) => ownerId === family.id
+    old = await openTestRelay(portOf(old), () => true, isOwnerAllowed)
+    const petr = await restore()
+    const messenger = await openPerson()
+    await storeShared(messenger.shared, [next.url])
+    await eventually(() =>
+      expect(petr.settings.state.get().shared).toEqual([next.url])
+    )
+    expect(petr.sync.restore.get()).toBe('pending')
+    expect(petr.offer()).toBeNull()
+    await storeTogether(petr.evolu, [
+      settingsUseChange('taking', { servers: [next.url] })
+    ])
+    await petr.settings.move()
+    expect(petr.connections).not.toContain(next.url)
+  })
+
+  it('uses shared settings that name only the entered server', async () => {
+    const jana = await openSettled()
+    await jana.settings.share([old.url])
+    const petr = await restore()
+    await isEmpty(petr)
+    await eventually(() =>
+      expect(petr.settings.state.get().shared).toEqual([old.url])
+    )
+    await petr.sync.startNew([old.url])
+    await petr.isSettled()
+    await jana.settings.share([next.url])
+    await waitForOffer(petr, [next.url])
+    expect(petr.offer()?.removed).toEqual([old.url])
+  })
+
+  it('keeps the servers of data that arrived', async () => {
+    const owner = createTestOwner()
+    await shareNext()
+    const phone = await restore(owner)
+    await isEmpty(phone)
+    const notebook = await openSettled(owner)
+    await notebook.addContact('Klient Petra')
+    await eventually(() => expect(phone.sync.restore.get()).toBe('done'))
+    expect(await phone.sync.startNew([next.url])).toBe(false)
+    expect(phone.urls()).toEqual([old.url])
+    await waitForOffer(phone, [next.url])
+  })
+
+  it('takes nothing once another tab finished the restore', async () => {
+    await shareNext()
+    const petr = await restore()
+    await isEmpty(petr)
+    petr.forgetRestore()
+    expect(await petr.sync.startNew([next.url])).toBe(false)
+    expect(petr.sync.restore.get()).toBe('done')
+    expect(petr.urls()).toEqual([old.url])
+  })
+
+  it('ends when another tab finishes it', async () => {
+    const owner = createTestOwner()
+    const petr = await restore(owner)
+    await isEmpty(petr)
+    petr.forgetRestore()
+    window.dispatchEvent(
+      Object.assign(new Event('storage'), {
+        key: `faktorio_restored_${owner.id}`
+      })
+    )
+    await eventually(() => expect(petr.sync.restore.get()).toBe('done'))
+  })
+
+  it('takes nothing when a record was written while the server was down', async () => {
+    await shareNext()
+    const petr = await restore()
+    await isEmpty(petr)
+    await waitForOffer(petr, [next.url])
+    await old.stop()
+    await petr.addContact('Klient Petra')
+    expect(petr.sync.restore.get()).toBe('empty')
+    expect(await petr.sync.startNew([next.url])).toBe(false)
+    expect(petr.urls()).toEqual([old.url])
+    expect(petr.settings.state.get().move).toBeNull()
   })
 })
 

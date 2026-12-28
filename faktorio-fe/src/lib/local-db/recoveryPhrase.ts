@@ -1,10 +1,11 @@
 import {
   createQueryBuilder,
   createStore,
-  type Mnemonic,
+  Mnemonic,
   mnemonicToOwnerSecret,
   type OwnerId,
-  OwnerSecret
+  OwnerSecret,
+  ownerSecretToOwnerId
 } from '@evolu/common'
 import { argon2idAsync } from '@noble/hashes/argon2.js'
 import { evoluSchema, type LocalEvolu } from './evoluSchema'
@@ -56,9 +57,13 @@ export const openRecoveryPhrase = async (evolu: LocalEvolu) => {
     rememberPhraseSaved(id)
     isSaved.set(true)
   }
+  const words = Mnemonic.orThrow(kept?.words ?? mnemonic)
+  const hasSamePassword = async (password: string) =>
+    ownerSecretToOwnerId(await phraseToOwnerSecret(words, password)) === id
   return {
-    words: kept?.words ?? mnemonic,
+    words,
     hasPassword: kept !== undefined,
+    hasSamePassword,
     isSaved,
     confirmSaved
   }
