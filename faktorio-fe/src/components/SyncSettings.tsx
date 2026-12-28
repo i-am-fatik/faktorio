@@ -139,11 +139,15 @@ const ServerControls = ({ sync }: Pick<LocalDatabase, 'sync'>) => {
 
   const remove = (url: typeof main.url) =>
     succeeds(() =>
-      sync.removeServer(url, () =>
-        confirm(
-          `Odebrat server ${url}? Zašifrovaná data na něm zůstanou, dokud je nesmaže jeho provozovatel. Nechte ho běžet, dokud se nesynchronizují všechna vaše zařízení.`
+      sync.removeServer(url, (unsynced) => {
+        const warning =
+          unsynced.length > 0
+            ? `Zařízení není synchronizované s ${unsynced.join(', ')}. Změny uložené jen tam se mohou ztratit. `
+            : ''
+        return confirm(
+          `${warning}Odebrat server ${url}? Zašifrovaná data na něm zůstanou, dokud je nesmaže jeho provozovatel. Nechte ho běžet, dokud se nesynchronizují všechna vaše zařízení.`
         )
-      )
+      })
     )
 
   const chooseMain = (url: typeof main.url) =>

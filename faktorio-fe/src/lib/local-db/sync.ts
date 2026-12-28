@@ -224,14 +224,21 @@ export const openSync = async (
       throw new Error('Nejdřív zvolte jiný hlavní server.')
     }
   }
-  const removeServer = async (url: RelayUrl, isConfirmed = () => true) => {
+  const removeServer = async (
+    url: RelayUrl,
+    isConfirmed = (unsynced: RelayUrl[]) => unsynced.length === 0
+  ) => {
     refuseRemoval(url, listServers())
-    if (!isSyncedWithAll()) {
+    if (!isSynced()) {
       throw new Error(
-        'Server odeberete, až bude zařízení synchronizované se všemi servery v seznamu.'
+        'Server odeberete, až bude zařízení synchronizované s hlavním serverem. Počkejte, nebo zvolte jiný hlavní server.'
       )
     }
-    if (isConfirmed()) {
+    const unsynced = servers
+      .get()
+      .filter(({ status }) => status.type !== 'Synced')
+      .map(({ url }) => url)
+    if (isConfirmed(unsynced)) {
       refuseRemoval(url, await loadServers(evolu))
       await removeStoredServer(evolu, url)
     }

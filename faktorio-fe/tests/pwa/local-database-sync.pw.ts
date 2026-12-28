@@ -1130,10 +1130,12 @@ test('uses the chosen main server and forgets a removed one on every device', as
   await expect(serverRow(first, backup.url)).toContainText(
     'Stav: synchronizováno'
   )
+  first.once('dialog', (warning) => {
+    expect(warning.message()).toContain('uložené jen tam se mohou ztratit')
+    void warning.dismiss()
+  })
   await press(first, relay.url, 'Odebrat')
-  await expect(
-    first.getByText('synchronizované se všemi servery v seznamu')
-  ).toBeVisible()
+  await expect(serverRow(first, relay.url)).toBeVisible()
   first.once('dialog', (warning) => {
     expect(warning.message()).toContain('může vystavit stejné číslo faktury')
     void warning.dismiss()

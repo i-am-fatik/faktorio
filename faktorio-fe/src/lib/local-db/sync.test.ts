@@ -387,27 +387,40 @@ describe('with another server', () => {
     phone.stop()
   })
 
-  it.each([0, 1])(
-    'removes a server only while every server is synced, server %i down',
-    async (down) => {
-      const notebook = await openWithBoth()
-      await [relay, other][down].stop()
-      await vi.waitFor(
-        () =>
-          expect(notebook.sync.servers.get()[down].status.type).toBe(
-            'Disconnected'
-          ),
-        timeout
-      )
-      const isConfirmed = vi.fn(() => true)
-      await expect(
-        notebook.sync.removeServer(other.url, isConfirmed)
-      ).rejects.toThrow('synchronizované se všemi servery')
-      expect(isConfirmed).not.toHaveBeenCalled()
-      expect(await loadServers(notebook.evolu)).toEqual([relay.url, other.url])
-      notebook.stop()
-    }
-  )
+  const waitForDown = (
+    { sync }: Awaited<ReturnType<typeof openSyncing>>,
+    index: number
+  ) =>
+    vi.waitFor(
+      () => expect(sync.servers.get()[index].status.type).toBe('Disconnected'),
+      timeout
+    )
+
+  it('removes no server while the main one is down', async () => {
+    const notebook = await openWithBoth()
+    await relay.stop()
+    await waitForDown(notebook, 0)
+    const isConfirmed = vi.fn(() => true)
+    await expect(
+      notebook.sync.removeServer(other.url, isConfirmed)
+    ).rejects.toThrow('synchronizované s hlavním serverem')
+    expect(isConfirmed).not.toHaveBeenCalled()
+    expect(await loadServers(notebook.evolu)).toEqual([relay.url, other.url])
+    notebook.stop()
+  })
+
+  it('removes a server while another one is down only when the user agrees', async () => {
+    const notebook = await openWithBoth()
+    await other.stop()
+    await waitForDown(notebook, 1)
+    const isConfirmed = vi.fn(() => false)
+    await notebook.sync.removeServer(other.url, isConfirmed)
+    expect(isConfirmed).toHaveBeenCalledWith([other.url])
+    expect(await loadServers(notebook.evolu)).toEqual([relay.url, other.url])
+    await notebook.sync.removeServer(other.url, () => true)
+    expect(await loadServers(notebook.evolu)).toEqual([relay.url])
+    notebook.stop()
+  })
 
   it('checks a removal again after the question', async () => {
     const notebook = await openWithBoth()
