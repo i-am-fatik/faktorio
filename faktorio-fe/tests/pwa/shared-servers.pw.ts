@@ -458,11 +458,9 @@ test('starts without the shared settings and offers them once they arrive', asyn
   const sharedNumber = await jana.page.getByTestId('shared-number').innerText()
   await old.stop()
   let isSharedAllowed = false
-  old = await openTestRelay(
-    defaultServerPort,
-    () => true,
-    (ownerId) => isSharedAllowed || ownerId !== sharedNumber
-  )
+  old = await openTestRelay(defaultServerPort, {
+    isOwnerAllowed: (ownerId) => isSharedAllowed || ownerId !== sharedNumber
+  })
   const { page } = await openDevice(browser)
   await restoreNothing(page, phrase)
   await expect(page.getByText('Hledám servery')).toBeVisible()

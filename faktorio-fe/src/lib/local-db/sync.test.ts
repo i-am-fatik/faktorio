@@ -70,19 +70,15 @@ const openConnected = async (...device: Parameters<typeof openTestDevice>) => {
   }
 }
 
-const saveContact = async (
-  { evolu }: Pick<Awaited<ReturnType<typeof openTestDevice>>, 'evolu'>,
-  name: string
-) => {
+type Device = Pick<Awaited<ReturnType<typeof openTestDevice>>, 'evolu'>
+
+const saveContact = async ({ evolu }: Device, name: string) => {
   const database = await openTestDatabase(evolu)
   await createTestContact(database, name, 'Brno')
   await database.saveChanges()
 }
 
-const saveInvoice = async (
-  { evolu }: Pick<Awaited<ReturnType<typeof openTestDevice>>, 'evolu'>,
-  number: string
-) => {
+const saveInvoice = async ({ evolu }: Device, number: string) => {
   const database = await openTestDatabase(evolu)
   await fillInvoicingDetails(database)
   const contactId = await createTestContact(database, 'Alfa', 'Brno')
@@ -90,9 +86,7 @@ const saveInvoice = async (
   await database.saveChanges()
 }
 
-const contactNames = async ({
-  evolu
-}: Pick<Awaited<ReturnType<typeof openTestDevice>>, 'evolu'>) => {
+const contactNames = async ({ evolu }: Device) => {
   const { caller } = await openTestDatabase(evolu)
   return (await caller.contacts.all()).map(({ name }) => name).sort()
 }
@@ -203,9 +197,11 @@ it('gives the relay nothing it can read', async () => {
 
 it('counts the used space as the relay counts it for its limit', async () => {
   let countedByRelay = 0
-  const counting = await openTestRelay(await findFreePort(), (_, bytes) => {
-    countedByRelay = bytes
-    return true
+  const counting = await openTestRelay(await findFreePort(), {
+    isOwnerWithinQuota: (_, bytes) => {
+      countedByRelay = bytes
+      return true
+    }
   })
   const { evolu, deps } = await openTestDevice()
   const sync = await openSync(evolu, deps)
@@ -270,13 +266,13 @@ const openSyncing = async (
   }
 }
 
-const serversOf = ({ sync }: Awaited<ReturnType<typeof openSyncing>>) =>
+type SyncingDevice = Awaited<ReturnType<typeof openSyncing>>
+
+const serversOf = ({ sync }: SyncingDevice) =>
   sync.servers.get().map(({ url }) => url)
 
-const waitForServers = (
-  device: Parameters<typeof serversOf>[0],
-  urls: RelayUrl[]
-) => vi.waitFor(() => expect(serversOf(device)).toEqual(urls), timeout)
+const waitForServers = (device: SyncingDevice, urls: RelayUrl[]) =>
+  vi.waitFor(() => expect(serversOf(device)).toEqual(urls), timeout)
 
 describe('with another server', () => {
   let other: typeof relay
@@ -300,6 +296,15 @@ describe('with another server', () => {
     }, timeout)
     return device
   }
+
+  const waitForDown = ({ sync }: SyncingDevice, url: RelayUrl) =>
+    vi.waitFor(
+      () =>
+        expect(
+          sync.servers.get().find((server) => server.url === url)?.status.type
+        ).toBe('Disconnected'),
+      timeout
+    )
 
   it('lists the server used before as the main one', async () => {
     const notebook = await openWithBoth()
@@ -326,11 +331,7 @@ describe('with another server', () => {
   it('counts as synced while only the other server is down', async () => {
     const notebook = await openWithBoth()
     await other.stop()
-    await vi.waitFor(
-      () =>
-        expect(notebook.sync.servers.get()[1].status.type).toBe('Disconnected'),
-      timeout
-    )
+    await waitForDown(notebook, other.url)
     await saveInvoice(notebook, '2026-001')
     await notebook.waitFor('Synced')
     expect(await notebook.sync.findProvisionalNumbers()).toEqual([])
@@ -387,19 +388,10 @@ describe('with another server', () => {
     phone.stop()
   })
 
-  const waitForDown = (
-    { sync }: Awaited<ReturnType<typeof openSyncing>>,
-    index: number
-  ) =>
-    vi.waitFor(
-      () => expect(sync.servers.get()[index].status.type).toBe('Disconnected'),
-      timeout
-    )
-
   it('removes no server while the main one is down', async () => {
     const notebook = await openWithBoth()
     await relay.stop()
-    await waitForDown(notebook, 0)
+    await waitForDown(notebook, relay.url)
     const isConfirmed = vi.fn(() => true)
     await expect(
       notebook.sync.removeServer(other.url, isConfirmed)
@@ -412,7 +404,7 @@ describe('with another server', () => {
   it('removes a server while another one is down only when the user agrees', async () => {
     const notebook = await openWithBoth()
     await other.stop()
-    await waitForDown(notebook, 1)
+    await waitForDown(notebook, other.url)
     const isConfirmed = vi.fn(() => false)
     await notebook.sync.removeServer(other.url, isConfirmed)
     expect(isConfirmed).toHaveBeenCalledWith([other.url])

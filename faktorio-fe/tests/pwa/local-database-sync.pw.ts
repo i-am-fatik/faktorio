@@ -476,10 +476,12 @@ test('says whether the device is synced', async ({ browser }) => {
   const { page } = await openDevice(browser)
   await leaveOldDatabase(page, await createOldDatabase())
   const status = page.getByRole('status')
-  const restartRelay = async (...refusal: [(() => boolean)?]) => {
+  const restartRelay = async (isOwnerWithinQuota?: () => boolean) => {
     await relay.stop()
     await expect(status).toHaveText('Server nedostupný')
-    relay = await openTestRelay(Number(new URL(relay.url).port), ...refusal)
+    relay = await openTestRelay(Number(new URL(relay.url).port), {
+      isOwnerWithinQuota
+    })
   }
   await page.goto(`${origin}/local-dbs`)
   await expect(page.getByText('Otevřená databáze:')).toBeVisible()
@@ -541,10 +543,9 @@ test('shows the used space once, the same for one server and for two', async ({
 
 const openLimitedRelay = async () => {
   const space = { limit: Infinity }
-  const limited = await openTestRelay(
-    await findFreePort(),
-    (_, bytes) => bytes <= space.limit
-  )
+  const limited = await openTestRelay(await findFreePort(), {
+    isOwnerWithinQuota: (_, bytes) => bytes <= space.limit
+  })
   return { limited, space }
 }
 

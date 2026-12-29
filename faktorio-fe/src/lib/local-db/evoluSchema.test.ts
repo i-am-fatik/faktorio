@@ -245,9 +245,10 @@ const typesOf = (table: SQLiteTable) =>
     ])
   )
 
+const textType = invoicingTables.contact.name
 const storedColumns = mapValues(evoluSchema, (table) =>
   mapValues(omit(table, 'id'), (type) =>
-    type === invoicingTables.contact.name ? 'text' : 'number'
+    type === textType ? 'text' : 'number'
   )
 )
 

@@ -55,6 +55,7 @@ const fillInvoice = async (page: Page) => {
   await expect(chosenContact(page)).toContainText(client)
   await field(page, 'Měna').click()
   await page.getByRole('option', { name: 'EUR' }).first().click()
+  await expect(field(page, 'Měna')).toBeFocused()
   for (const [name, value] of Object.entries(filledIn)) {
     await field(page, name).fill(value)
   }

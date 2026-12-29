@@ -34,16 +34,24 @@ const newOwner = () =>
 let old: Relay
 let next: Relay
 let family: ReturnType<typeof newOwner>
-const stops: (() => void)[] = []
+const stops: (() => unknown)[] = []
 beforeEach(async () => {
   old = await openTestRelay(await findFreePort())
   next = await openTestRelay(await findFreePort())
   family = newOwner()
 })
 afterEach(async () => {
-  stops.splice(0).forEach((stop) => stop())
-  await Promise.all([old.stop(), next.stop()])
+  await Promise.all([
+    ...stops.splice(0).map((stop) => stop()),
+    old.stop(),
+    next.stop()
+  ])
 })
+const openRelay = async (options?: Parameters<typeof openTestRelay>[1]) => {
+  const relay = await openTestRelay(await findFreePort(), options)
+  stops.push(relay.stop)
+  return relay
+}
 
 const openPerson = async (
   owner = createTestOwner(),
@@ -95,7 +103,7 @@ const openPerson = async (
     urls: () => opened.sync.servers.get().map(({ url }) => url),
     offer: () => opened.sync.settings.state.get().offer,
     forgetRestore: () => kept.delete(`faktorio_restored_${owner.id}`),
-    isSettled: () =>
+    waitUntilSettled: () =>
       eventually(() => {
         expect(opened.sync.settings.state.get().move).toBeNull()
         for (const { status } of opened.sync.servers.get()) {
@@ -119,13 +127,20 @@ type Person = Awaited<ReturnType<typeof openPerson>>
 
 const openSettled = async (...entry: Parameters<typeof openPerson>) => {
   const person = await openPerson(...entry)
-  await person.isSettled()
+  await person.waitUntilSettled()
   return person
 }
 const waitForOffer = (person: Person, servers: RelayUrl[]) =>
   eventually(() => expect(person.offer()?.servers).toEqual(servers))
 const waitForServers = (person: Person, servers: RelayUrl[]) =>
   eventually(() => expect(person.urls()).toEqual(servers))
+const waitForDown = (person: Person, url: RelayUrl) =>
+  eventually(() =>
+    expect(
+      person.sync.servers.get().find((server) => server.url === url)?.status
+        .type
+    ).toBe('Disconnected')
+  )
 const always = { isShared: () => true, isUnreachedAccepted: () => true }
 const never = { isShared: () => false, isUnreachedAccepted: () => false }
 
@@ -135,9 +150,9 @@ const openFamilyMovingToNext = async (petrsOwner = createTestOwner()) => {
   const petr = await openSettled(petrsOwner)
   await petr.settings.share([old.url])
   await jana.sync.addServer(next.url, always)
-  await jana.isSettled()
+  await jana.waitUntilSettled()
   await jana.sync.chooseMainServer(next.url, () => true, always)
-  await jana.isSettled()
+  await jana.waitUntilSettled()
   await jana.sync.removeServer(old.url, () => true, always)
   await waitForOffer(petr, [next.url])
   return { jana, petr }
@@ -148,7 +163,7 @@ describe('sharing', () => {
     const jana = await openSettled()
     const petr = await openSettled()
     await jana.sync.addServer(next.url, always)
-    await jana.isSettled()
+    await jana.waitUntilSettled()
     expect(await loadShared(jana.shared)).toEqual([])
     expect(petr.offer()).toBeNull()
   })
@@ -170,7 +185,7 @@ describe('sharing', () => {
     const jana = await openSettled()
     await jana.sync.addServer(next.url)
     await jana.settings.share([old.url, next.url])
-    await jana.isSettled()
+    await jana.waitUntilSettled()
     await jana.sync.removeServer(next.url, () => true, never)
     expect(await loadShared(jana.shared)).toEqual([old.url, next.url])
     expect(jana.offer()).toMatchObject({ added: [next.url], isKept: true })
@@ -179,12 +194,10 @@ describe('sharing', () => {
   it('tells the removed server first and leaves the choice when it is down', async () => {
     const jana = await openSettled()
     await jana.sync.addServer(next.url)
-    await jana.isSettled()
+    await jana.waitUntilSettled()
     await jana.settings.share([old.url, next.url])
     await next.stop()
-    await eventually(() =>
-      expect(jana.sync.servers.get()[1].status.type).toBe('Disconnected')
-    )
+    await waitForDown(jana, next.url)
     const isUnreachedAccepted = vi.fn(() => false)
     const sharing = { isShared: () => true, isUnreachedAccepted }
     await jana.sync.removeServer(next.url, () => true, sharing)
@@ -201,7 +214,7 @@ describe('sharing', () => {
     const jana = await openSettled()
     const petr = await openSettled()
     await petr.sync.addServer(next.url)
-    await petr.isSettled()
+    await petr.waitUntilSettled()
     jana.sync.turnOff()
     petr.sync.turnOff()
     await jana.settings.share([old.url])
@@ -215,48 +228,45 @@ describe('sharing', () => {
 
 describe('own change while others share something else', () => {
   it('leaves an open offer and the settings of others alone', async () => {
-    const third = await openTestRelay(await findFreePort())
+    const third = await openRelay()
     const { petr } = await openFamilyMovingToNext()
     const isShared = vi.fn(() => true)
     await petr.sync.addServer(third.url, { ...always, isShared })
     expect(isShared).not.toHaveBeenCalled()
     expect(petr.offer()).toMatchObject({ servers: [next.url], isKept: false })
     expect(await loadShared(petr.shared)).toEqual([next.url])
-    await third.stop()
   })
 
   it('adds to what others share after an answered offer', async () => {
-    const third = await openTestRelay(await findFreePort())
+    const third = await openRelay()
     const { petr } = await openFamilyMovingToNext()
     await petr.settings.keep([next.url])
     await petr.sync.addServer(third.url, always)
     expect(await loadShared(petr.shared)).toEqual([next.url, third.url])
-    await third.stop()
   })
 
   it('asks nothing about a server that was never shared', async () => {
-    const third = await openTestRelay(await findFreePort())
+    const third = await openRelay()
     const jana = await openSettled()
     await jana.sync.addServer(next.url)
     await jana.sync.addServer(third.url)
-    await jana.isSettled()
+    await jana.waitUntilSettled()
     await jana.settings.share([old.url, third.url])
     const isShared = vi.fn(() => true)
     await jana.sync.removeServer(next.url, () => true, { ...always, isShared })
     expect(isShared).not.toHaveBeenCalled()
     expect(jana.offer()).toBeNull()
-    await third.stop()
   })
 })
 
 it('shares nothing over settings that have not arrived yet', async () => {
   const petr = await openSettled()
   await petr.sync.addServer(next.url)
-  await petr.isSettled()
+  await petr.waitUntilSettled()
   await storeTogether(petr.evolu, [
     settingsUseChange('taken', { servers: [old.url, next.url] })
   ])
-  await petr.isSettled()
+  await petr.waitUntilSettled()
   const isShared = vi.fn(() => true)
   await petr.sync.removeServer(next.url, () => true, { ...always, isShared })
   expect(isShared).not.toHaveBeenCalled()
@@ -264,7 +274,7 @@ it('shares nothing over settings that have not arrived yet', async () => {
 
   const jana = await openSettled()
   await jana.sync.addServer(next.url)
-  await jana.isSettled()
+  await jana.waitUntilSettled()
   await jana.settings.share([old.url, next.url])
   await waitForOffer(petr, [old.url, next.url])
   expect(petr.offer()?.isKept).toBe(true)
@@ -273,14 +283,14 @@ it('shares nothing over settings that have not arrived yet', async () => {
 it('does not offer back a server removed while the shared settings did not open', async () => {
   const jana = await openSettled()
   await jana.sync.addServer(next.url)
-  await jana.isSettled()
+  await jana.waitUntilSettled()
   await jana.settings.share([old.url, next.url])
   const petr = await openSettled()
   await waitForOffer(petr, [old.url, next.url])
   await petr.settings.take([old.url, next.url])
-  await petr.isSettled()
+  await petr.waitUntilSettled()
   await petr.reload(false)
-  await petr.isSettled()
+  await petr.waitUntilSettled()
   await petr.sync.removeServer(next.url, () => true, always)
   await petr.reload()
   expect(petr.offer()).toMatchObject({ added: [next.url], isKept: true })
@@ -290,7 +300,7 @@ describe('offer', () => {
   it('sends nothing to a server before the owner takes it', async () => {
     const { petr } = await openFamilyMovingToNext()
     await petr.addContact('Klient Petra')
-    await petr.isSettled()
+    await petr.waitUntilSettled()
     expect(petr.offer()).toMatchObject({
       added: [next.url],
       removed: [old.url],
@@ -318,8 +328,8 @@ describe('offer', () => {
 })
 
 describe('taking', () => {
-  const reopen = async (relay: Relay, isWithinQuota?: () => boolean) =>
-    openTestRelay(portOf(relay), isWithinQuota)
+  const reopen = async (relay: Relay, isOwnerWithinQuota?: () => boolean) =>
+    openTestRelay(portOf(relay), { isOwnerWithinQuota })
   const waitForQuestion = (person: Person, unsynced: RelayUrl[]) =>
     eventually(() =>
       expect(person.settings.state.get().move?.unsynced).toEqual(unsynced)
@@ -331,7 +341,7 @@ describe('taking', () => {
     await petr.addContact('Klient Petra')
     await petr.settings.take([next.url])
     await waitForServers(petr, [next.url])
-    await petr.isSettled()
+    await petr.waitUntilSettled()
     await old.stop()
 
     const phone = await openSettled(owner, next.url)
@@ -343,9 +353,7 @@ describe('taking', () => {
     const { petr } = await openFamilyMovingToNext()
     await next.stop()
     await petr.settings.take([next.url])
-    await eventually(() =>
-      expect(petr.sync.servers.get()[1]?.status.type).toBe('Disconnected')
-    )
+    await waitForDown(petr, next.url)
     expect(petr.urls()).toEqual([old.url, next.url])
     await petr.reload()
     expect(petr.settings.state.get().move?.servers).toEqual([next.url])
@@ -372,9 +380,7 @@ describe('taking', () => {
     await next.stop()
     await petr.settings.take([next.url])
     await old.stop()
-    await eventually(() =>
-      expect(petr.sync.servers.get()[0].status.type).toBe('Disconnected')
-    )
+    await waitForDown(petr, old.url)
     next = await reopen(next)
     await waitForQuestion(petr, [old.url])
     expect(petr.urls()).toEqual([old.url, next.url])
@@ -385,9 +391,7 @@ describe('taking', () => {
   it('goes on by itself when the old server answers again', async () => {
     const { petr } = await openFamilyMovingToNext()
     await old.stop()
-    await eventually(() =>
-      expect(petr.sync.servers.get()[0].status.type).toBe('Disconnected')
-    )
+    await waitForDown(petr, old.url)
     await petr.settings.take([next.url])
     await waitForQuestion(petr, [old.url])
     old = await reopen(old)
@@ -402,26 +406,25 @@ describe('taking', () => {
     await petr.settings.take([next.url])
     await waitForServers(petr, [next.url])
     await petr.addContact('Klient Petra')
-    await petr.isSettled()
+    await petr.waitUntilSettled()
 
     phone.sync.turnOn()
     await waitForServers(phone, [next.url])
-    await phone.isSettled()
+    await phone.waitUntilSettled()
     expect(await phone.contacts()).toEqual(['Klient Petra'])
   })
 
   it('keeps a server of its own unless the owner leaves it too', async () => {
-    const own = await openTestRelay(await findFreePort())
+    const own = await openRelay()
     const { petr } = await openFamilyMovingToNext()
     await petr.sync.addServer(own.url, never)
-    await petr.isSettled()
+    await petr.waitUntilSettled()
     expect(petr.offer()?.staying).toEqual([own.url])
     await petr.settings.take([next.url])
     await waitForServers(petr, [next.url, own.url])
 
     await petr.settings.take([next.url], [own.url])
     await waitForServers(petr, [next.url])
-    await own.stop()
   })
 
   it('cancels a waiting move', async () => {
@@ -436,12 +439,12 @@ describe('taking', () => {
   })
 
   it('replaces a waiting move with newer settings', async () => {
-    const third = await openTestRelay(await findFreePort())
+    const third = await openRelay()
     const { jana, petr } = await openFamilyMovingToNext()
     await petr.addContact('Klient Petra')
-    await petr.isSettled()
+    await petr.waitUntilSettled()
     await jana.sync.addServer(old.url, always)
-    await jana.isSettled()
+    await jana.waitUntilSettled()
     await next.stop()
     await waitForOffer(petr, [next.url, old.url])
     await petr.settings.take([next.url, old.url])
@@ -451,12 +454,11 @@ describe('taking', () => {
     await waitForQuestion(petr, [next.url])
     await petr.settings.continueMove()
     await waitForServers(petr, [third.url])
-    await third.stop()
   })
 
   const openApart = async () => {
     const owner = createTestOwner()
-    const third = await openTestRelay(await findFreePort())
+    const third = await openRelay()
     const [petr, phone] = [await openSettled(owner), await openSettled(owner)]
     await petr.settings.share([old.url])
     await eventually(() => expect(phone.settings.state.get().isUsed).toBe(true))
@@ -467,7 +469,7 @@ describe('taking', () => {
     const owner = createTestOwner()
     const phone = await openSettled(owner)
     const { petr } = await openFamilyMovingToNext(owner)
-    await phone.isSettled()
+    await phone.waitUntilSettled()
     phone.sync.turnOff()
     await next.stop()
     await petr.settings.take([next.url])
@@ -483,15 +485,15 @@ describe('taking', () => {
     }
     await petr.settings.keep([next.url])
     await waitForServers(petr, [old.url])
-    await petr.isSettled()
+    await petr.waitUntilSettled()
     phone.sync.turnOn()
     await eventually(async () =>
       expect(await phone.contacts()).toHaveLength(40)
     )
     await phone.addContact('Klient Petra')
-    await phone.isSettled()
+    await phone.waitUntilSettled()
     await eventually(async () => expect(await petr.contacts()).toHaveLength(41))
-    await petr.isSettled()
+    await petr.waitUntilSettled()
     for (const device of [petr, phone]) {
       expect(device.urls()).toEqual([old.url])
     }
@@ -507,9 +509,8 @@ describe('taking', () => {
     phone.sync.turnOn()
     for (const device of [petr, phone]) {
       await waitForServers(device, [third.url, next.url])
-      await device.isSettled()
+      await device.waitUntilSettled()
     }
-    await third.stop()
   })
 
   it('repeats the later settings when the earlier ones finish after them', async () => {
@@ -534,16 +535,15 @@ describe('taking', () => {
         expect(device.urls().slice(0, 1)).toEqual([third.url])
       )
       await eventually(() => expect(device.urls()).toContain(old.url))
-      await device.isSettled()
+      await device.waitUntilSettled()
     }
-    await third.stop()
   })
 
   it('asks again about a server the owner was not asked about', async () => {
-    const own = await openTestRelay(await findFreePort())
+    const own = await openRelay()
     const { petr } = await openFamilyMovingToNext()
     await petr.sync.addServer(own.url, never)
-    await petr.isSettled()
+    await petr.waitUntilSettled()
     await own.stop()
     await petr.settings.take([next.url])
     await waitForQuestion(petr, [own.url])
@@ -566,15 +566,13 @@ describe('taking', () => {
     await petr.settings.take([next.url])
     await waitForQuestion(petr, [old.url])
     await next.stop()
-    await eventually(() =>
-      expect(petr.sync.servers.get()[1].status.type).toBe('Disconnected')
-    )
+    await waitForDown(petr, next.url)
     await petr.settings.continueMove()
     await petr.settings.keep([next.url])
     old = await reopen(old)
     next = await reopen(next)
     await waitForServers(petr, [old.url])
-    await petr.isSettled()
+    await petr.waitUntilSettled()
     await old.stop()
     await petr.settings.take([next.url])
     await waitForQuestion(petr, [old.url])
@@ -593,9 +591,9 @@ describe('taking', () => {
         action === 'share' ? [next.url, third.url] : [old.url]
       )
       phone.sync.turnOn()
-      await phone.isSettled()
+      await phone.waitUntilSettled()
       await phone.addContact('Klient Petra')
-      await phone.isSettled()
+      await phone.waitUntilSettled()
       await eventually(async () =>
         expect(await petr.contacts()).toEqual(['Klient Petra'])
       )
@@ -604,7 +602,6 @@ describe('taking', () => {
           expect.arrayContaining([next.url, third.url])
         )
       }
-      await third.stop()
     }
   )
 
@@ -612,9 +609,7 @@ describe('taking', () => {
     const { petr } = await openFamilyMovingToNext()
     await next.stop()
     await old.stop()
-    await eventually(() =>
-      expect(petr.sync.servers.get()[0].status.type).toBe('Disconnected')
-    )
+    await waitForDown(petr, old.url)
     await petr.settings.take([next.url])
     await petr.settings.keep([next.url])
     expect(petr.urls()).toEqual([old.url, next.url])
@@ -635,13 +630,12 @@ describe('taking', () => {
     for (const device of [petr, phone]) {
       await waitForServers(device, [third.url])
     }
-    await third.stop()
   })
 
   it('still uses the shared settings after a repeated take is cancelled', async () => {
     const jana = await openSettled()
     await jana.sync.addServer(next.url)
-    await jana.isSettled()
+    await jana.waitUntilSettled()
     await jana.settings.share([old.url, next.url])
     await jana.sync.removeServer(next.url, () => true, never)
     await next.stop()
@@ -653,7 +647,7 @@ describe('taking', () => {
   })
 
   it('ends as cancelled when another device keeps its servers later', async () => {
-    const { petr, phone, third } = await openApart()
+    const { petr, phone } = await openApart()
     phone.sync.turnOff()
     await next.stop()
     await petr.settings.take([next.url])
@@ -663,7 +657,6 @@ describe('taking', () => {
       await waitForServers(device, [old.url])
       expect(device.settings.state.get().move).toBeNull()
     }
-    await third.stop()
   })
 })
 
@@ -675,9 +668,9 @@ describe('start of an own database', () => {
     await jana.sync.addServer(next.url)
     await jana.sync.chooseMainServer(next.url, () => true)
     await jana.settings.share([next.url])
-    await jana.isSettled()
+    await jana.waitUntilSettled()
   }
-  const isStarted = (person: Person) =>
+  const waitUntilStarted = (person: Person) =>
     vi.waitFor(() => expect(person.settings.isStarting()).toBe(false), {
       timeout: 15_000
     })
@@ -686,17 +679,17 @@ describe('start of an own database', () => {
     await shareNext()
     const petr = await start()
     await petr.addContact('Klient Petra')
-    await isStarted(petr)
+    await waitUntilStarted(petr)
     await waitForServers(petr, [next.url])
-    await petr.isSettled()
+    await petr.waitUntilSettled()
     expect(petr.offer()).toBeNull()
     expect(await petr.contacts()).toEqual(['Klient Petra'])
   })
 
   it('keeps the entered server when nothing is shared', async () => {
     const petr = await start()
-    await isStarted(petr)
-    await petr.isSettled()
+    await waitUntilStarted(petr)
+    await petr.waitUntilSettled()
     expect(petr.urls()).toEqual([old.url])
     expect(await loadShared(petr.shared)).toEqual([])
     expect(petr.settings.state.get().isUsed).toBe(false)
@@ -706,10 +699,10 @@ describe('start of an own database', () => {
     const owner = createTestOwner()
     const notebook = await openSettled(owner)
     await notebook.addContact('Klient Petra')
-    await notebook.isSettled()
+    await notebook.waitUntilSettled()
     await shareNext()
     const phone = await start(owner)
-    await isStarted(phone)
+    await waitUntilStarted(phone)
     await waitForOffer(phone, [next.url])
     expect(phone.urls()).toEqual([old.url])
     expect(await phone.contacts()).toEqual(['Klient Petra'])
@@ -725,7 +718,7 @@ describe('start of an own database', () => {
     expect(petr.settings.isStarting()).toBe(true)
     expect(petr.urls()).toEqual([entered])
     const gate = await openTestGate(old.url, port)
-    await isStarted(petr)
+    await waitUntilStarted(petr)
     await waitForServers(petr, [next.url])
     expect(petr.offer()).toBeNull()
     gate.stop()
@@ -734,33 +727,30 @@ describe('start of an own database', () => {
 
   it('takes the settings of a server corrected while waiting', async () => {
     await shareNext()
-    const refusing = await openTestRelay(
-      await findFreePort(),
-      () => true,
-      (ownerId) => ownerId !== family.id
-    )
+    const refusing = await openRelay({
+      isOwnerAllowed: (ownerId) => ownerId !== family.id
+    })
     const petr = await openPerson(createTestOwner(), refusing.url, 'started')
-    await petr.isSettled()
+    await petr.waitUntilSettled()
     petr.sync.turnOn(old.url)
     await waitForServers(petr, [next.url])
     expect(petr.offer()).toBeNull()
-    await refusing.stop()
   })
 
   it('ends with the entered server when it refuses the shared settings', async () => {
     await old.stop()
     const isOwnerAllowed = vi.fn((ownerId: string) => ownerId !== family.id)
-    old = await openTestRelay(portOf(old), () => true, isOwnerAllowed)
+    old = await openTestRelay(portOf(old), { isOwnerAllowed })
     const petr = await start()
     await petr.addContact('Klient Petra')
-    await petr.isSettled()
+    await petr.waitUntilSettled()
     await eventually(() =>
       expect(isOwnerAllowed).toHaveBeenCalledWith(family.id, expect.anything())
     )
     expect(petr.settings.isStarting()).toBe(true)
     const { now } = Date
     const later = vi.spyOn(Date, 'now').mockImplementation(() => now() + 46_000)
-    await isStarted(petr)
+    await waitUntilStarted(petr)
     later.mockRestore()
     expect(petr.urls()).toEqual([old.url])
   })
@@ -775,19 +765,19 @@ describe('a restore that found nothing', () => {
   }
   const restore = (owner = createTestOwner()) =>
     openPerson(owner, old.url, 'restored')
-  const isEmpty = (person: Person) =>
+  const waitUntilEmpty = (person: Person) =>
     eventually(() => expect(person.sync.restore.get()).toBe('empty'))
 
   it('is offered the shared servers and moves to them', async () => {
     await shareNext()
     const petr = await restore()
-    await isEmpty(petr)
+    await waitUntilEmpty(petr)
     await waitForOffer(petr, [next.url])
     expect(petr.connections).not.toContain(next.url)
     expect(await petr.sync.startNew([next.url], [old.url])).toBe(true)
     expect(petr.sync.restore.get()).toBe('done')
     await waitForServers(petr, [next.url])
-    await petr.isSettled()
+    await petr.waitUntilSettled()
     expect(petr.offer()).toBeNull()
   })
 
@@ -808,7 +798,7 @@ describe('a restore that found nothing', () => {
     await shareNext()
     await old.stop()
     const isOwnerAllowed = (ownerId: string) => ownerId === family.id
-    old = await openTestRelay(portOf(old), () => true, isOwnerAllowed)
+    old = await openTestRelay(portOf(old), { isOwnerAllowed })
     const petr = await restore()
     const messenger = await openPerson()
     await storeShared(messenger.shared, [next.url])
@@ -828,12 +818,12 @@ describe('a restore that found nothing', () => {
     const jana = await openSettled()
     await jana.settings.share([old.url])
     const petr = await restore()
-    await isEmpty(petr)
+    await waitUntilEmpty(petr)
     await eventually(() =>
       expect(petr.settings.state.get().shared).toEqual([old.url])
     )
     await petr.sync.startNew([old.url])
-    await petr.isSettled()
+    await petr.waitUntilSettled()
     await jana.settings.share([next.url])
     await waitForOffer(petr, [next.url])
     expect(petr.offer()?.removed).toEqual([old.url])
@@ -843,7 +833,7 @@ describe('a restore that found nothing', () => {
     const owner = createTestOwner()
     await shareNext()
     const phone = await restore(owner)
-    await isEmpty(phone)
+    await waitUntilEmpty(phone)
     const notebook = await openSettled(owner)
     await notebook.addContact('Klient Petra')
     await eventually(() => expect(phone.sync.restore.get()).toBe('done'))
@@ -855,7 +845,7 @@ describe('a restore that found nothing', () => {
   it('takes nothing once another tab finished the restore', async () => {
     await shareNext()
     const petr = await restore()
-    await isEmpty(petr)
+    await waitUntilEmpty(petr)
     petr.forgetRestore()
     expect(await petr.sync.startNew([next.url])).toBe(false)
     expect(petr.sync.restore.get()).toBe('done')
@@ -865,7 +855,7 @@ describe('a restore that found nothing', () => {
   it('ends when another tab finishes it', async () => {
     const owner = createTestOwner()
     const petr = await restore(owner)
-    await isEmpty(petr)
+    await waitUntilEmpty(petr)
     petr.forgetRestore()
     window.dispatchEvent(
       Object.assign(new Event('storage'), {
@@ -878,7 +868,7 @@ describe('a restore that found nothing', () => {
   it('takes nothing when a record was written while the server was down', async () => {
     await shareNext()
     const petr = await restore()
-    await isEmpty(petr)
+    await waitUntilEmpty(petr)
     await waitForOffer(petr, [next.url])
     await old.stop()
     await petr.addContact('Klient Petra')

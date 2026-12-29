@@ -47,15 +47,21 @@ const keepBoth = (place: TestDatabase, kept: number, separated: number) => {
     separated: versionWith(conflict, separated)
   })
 }
+const savePrice = async (
+  place: TestDatabase,
+  { id, alfa }: { id: string; alfa: string },
+  price: number
+) => {
+  await place.caller.invoices.update({
+    id,
+    ...testInvoice(alfa, '2026-001', price)
+  })
+  await place.saveChanges()
+}
 const openWithVersions = async (...prices: number[]) => {
   const { id, alfa } = await openInTwoPlaces()
-  const edit = async (place: TestDatabase, price: number) => {
-    await place.caller.invoices.update({
-      id,
-      ...testInvoice(alfa, '2026-001', price)
-    })
-    await place.saveChanges()
-  }
+  const edit = (place: TestDatabase, price: number) =>
+    savePrice(place, { id, alfa }, price)
   const places = await Promise.all(prices.map(open))
   for (const [index, place] of places.entries()) {
     await edit(place, prices[index])
@@ -106,11 +112,7 @@ it('shows the later of two edits whole and lets the user pick the earlier one', 
 it('raises no conflict for an edit that has seen the other one', async () => {
   const { id, alfa, here } = await openInTwoPlaces()
   const edit = async (place: TestDatabase, price: number) => {
-    await place.caller.invoices.update({
-      id,
-      ...testInvoice(alfa, '2026-001', price)
-    })
-    await place.saveChanges()
+    await savePrice(place, { id, alfa }, price)
     expect(place.findConflicts()).toEqual([])
   }
   await edit(here, 2000)
@@ -191,11 +193,7 @@ it('asks again when a conflict is resolved differently, not when the choices agr
   }
   const agreed = await open()
   expect(agreed.findConflicts()).toEqual([])
-  await agreed.caller.invoices.update({
-    id,
-    ...testInvoice(alfa, '2026-001', 4000)
-  })
-  await agreed.saveChanges()
+  await savePrice(agreed, { id, alfa }, 4000)
   expect((await open()).findConflicts()).toEqual([])
 })
 
@@ -208,11 +206,7 @@ it('keeps both versions, the other one as a new invoice with the next free numbe
   })
   await here.caller.invoices.markAsPaid({ id, paidOn: '2026-12-10' })
   await here.saveChanges()
-  await elsewhere.caller.invoices.update({
-    id,
-    ...testInvoice(alfa, '2026-001', 3000)
-  })
-  await elsewhere.saveChanges()
+  await savePrice(elsewhere, { id, alfa }, 3000)
 
   const opened = await open()
   await keepBoth(opened, 2000, 3000)
@@ -233,11 +227,7 @@ it('keeps both versions, the other one as a new invoice with the next free numbe
 it('keeps a change that arrived while the form was open', async () => {
   const { id, alfa, here, elsewhere } = await openInTwoPlaces()
   const seen = here.findInvoice(id)!
-  await elsewhere.caller.invoices.update({
-    id,
-    ...testInvoice(alfa, '2026-001', 3000)
-  })
-  await elsewhere.saveChanges()
+  await savePrice(elsewhere, { id, alfa }, 3000)
   await here.refresh()
   expect(await numbersAndTotals(here)).toEqual({ '2026-001': totalWith(3000) })
 
@@ -263,11 +253,7 @@ it('writes no version when a form is saved without a change', async () => {
   await here.saveChanges()
   expect(here.findInvoice(id)!.currentVersions).toEqual(before)
 
-  await elsewhere.caller.invoices.update({
-    id,
-    ...testInvoice(alfa, '2026-001', 3000)
-  })
-  await elsewhere.saveChanges()
+  await savePrice(elsewhere, { id, alfa }, 3000)
   expect((await open()).findConflicts()).toEqual([])
 })
 
@@ -539,11 +525,7 @@ it('keeps both versions when the contact of the copied one is deleted', async ()
   })
   await here.saveChanges()
   await elsewhere.caller.contacts.delete(beta)
-  await elsewhere.caller.invoices.update({
-    id,
-    ...testInvoice(alfa, '2026-001', 3000)
-  })
-  await elsewhere.saveChanges()
+  await savePrice(elsewhere, { id, alfa }, 3000)
 
   await keepBoth(await open(), 3000, 2000)
   expect(await numbersAndTotals(await open())).toEqual({
@@ -569,11 +551,7 @@ it('joins a payment with an edit when a column with a default was added since', 
   await here.caller.invoices.markAsPaid({ id, paidOn: '2026-12-10' })
   here.database.run('UPDATE invoice SET paid_amount = 100')
   await here.saveChanges()
-  await elsewhere.caller.invoices.update({
-    id,
-    ...testInvoice(alfa, '2026-001', 3000)
-  })
-  await elsewhere.saveChanges()
+  await savePrice(elsewhere, { id, alfa }, 3000)
 
   const opened = await open()
   expect(opened.findConflicts()).toEqual([])
