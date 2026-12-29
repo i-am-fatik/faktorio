@@ -779,18 +779,9 @@ export const NewInvoicePage = () => {
                   <FormItem>
                     <FormLabel>Kurz</FormLabel>
                     <FormControl>
-                      <Input
-                        type="text"
-                        inputMode="decimal"
-                        {...field}
-                        value={field.value ?? ''}
-                        onChange={(e) => {
-                          const parsedValue = parseLocalizedFloat(
-                            e.target.value
-                          )
-
-                          field.onChange(parsedValue ?? null)
-                        }}
+                      <LocalizedNumberInput
+                        value={field.value}
+                        onChange={(rate) => field.onChange(rate ?? null)}
                       />
                     </FormControl>
                   </FormItem>

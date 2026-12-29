@@ -262,6 +262,32 @@ test('a new invoice says what it is waiting for', async ({ page }) => {
   await expect(createButton(page)).toBeDisabled()
 })
 
+for (const [typed, stored] of [
+  ['25,5', 25.5],
+  ['24.305', 24.305],
+  ['0,05', 0.05]
+] as const) {
+  test(`a new invoice keeps the typed exchange rate ${typed}`, async ({
+    page
+  }) => {
+    await leaveOldDatabase(page, await createOldDatabase())
+    await page.goto(`${origin}/new-invoice`)
+    await expect(page.getByTestId('contact-combobox')).toContainText(client)
+    await field(page, 'Měna').click()
+    await page.getByRole('option', { name: 'EUR' }).first().click()
+    await expect(field(page, 'Měna')).toBeFocused()
+    await field(page, 'Kurz').selectText()
+    await field(page, 'Kurz').pressSequentially(typed)
+    await expect(field(page, 'Kurz')).toHaveValue(typed)
+    await field(page, 'Cena/jedn.').fill('100')
+    await createButton(page).click()
+    await expect(editInvoice(page)).toBeVisible()
+    expect(await storedRow(page, 'currency, exchange_rate', 'invoice')).toEqual(
+      ['EUR', stored]
+    )
+  })
+}
+
 const phone = { width: 375, height: 667 }
 const wideScreen = { width: 1280, height: 800 }
 const item = (page: Page, name: string, index: number) =>
