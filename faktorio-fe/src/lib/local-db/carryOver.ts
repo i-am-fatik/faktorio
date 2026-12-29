@@ -3,7 +3,7 @@ import { last, partition } from 'lodash-es'
 import type { Database } from 'sql.js'
 import type { LocalEvolu } from './evoluSchema'
 import { readRowsToStore, storedTables } from './inMemoryDatabase'
-import { changesForRow, newInvoice } from './invoiceVersions'
+import { changesForInvoice, newInvoice } from './invoiceVersions'
 import { storeTogether } from './storedChanges'
 
 export const carryOver = async (
@@ -28,7 +28,7 @@ export const carryOver = async (
       key,
       values:
         table === 'invoice'
-          ? changesForRow(row, {
+          ? changesForInvoice(row, {
               stored: newInvoice(key),
               seen: newInvoice(key)
             })

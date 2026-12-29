@@ -136,8 +136,7 @@ const AuthProviderInner: React.FC<{ children: React.ReactNode }> = ({
     user,
     token,
     isSignedIn: !!user,
-    hasServerAccount:
-      accountsOffered && !!token && !token.startsWith('local_'),
+    hasServerAccount: accountsOffered && !!token && !token.startsWith('local_'),
     isLoaded,
     login,
     signup,
@@ -159,12 +158,12 @@ export async function authHeaders() {
 
 export const AuthProvider: React.FC<{
   children: React.ReactNode
-  localRun?: OpenDatabase
-}> = ({ children, localRun }) => {
+  localDatabase?: OpenDatabase
+}> = ({ children, localDatabase }) => {
   const [queryClient] = useState(
     () =>
       new QueryClient({
-        defaultOptions: localRun && {
+        defaultOptions: localDatabase && {
           queries: { networkMode: 'always', retry: false },
           mutations: { networkMode: 'always' }
         }
@@ -172,18 +171,18 @@ export const AuthProvider: React.FC<{
   )
   useEffect(
     () =>
-      localRun?.subscribe(() => {
+      localDatabase?.subscribe(() => {
         queryClient.removeQueries({ type: 'inactive' })
         void queryClient.invalidateQueries()
       }),
-    [localRun, queryClient]
+    [localDatabase, queryClient]
   )
 
   const [trpc] = useState<any>(() => {
-    if (localRun) {
+    if (localDatabase) {
       // The whole API router runs in the browser in local mode
       return trpcClient.createClient({
-        links: [errorToastLink, localRun.link]
+        links: [errorToastLink, localDatabase.link]
       })
     } else {
       return trpcClient.createClient({

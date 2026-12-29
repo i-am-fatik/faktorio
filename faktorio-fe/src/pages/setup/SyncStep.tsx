@@ -55,7 +55,7 @@ export const SyncStep = ({
   const outcome: Outcome = restore === 'empty' ? emptyOutcome : status.type
   const canStartNew = outcome === 'empty' && recoveryPhrase.hasPassword
 
-  const correct = async () => {
+  const correctEntry = async () => {
     const entry = {
       phrase: recoveryPhrase.words,
       relay: sync.relay.get() ?? defaultRelay
@@ -75,8 +75,8 @@ export const SyncStep = ({
         recoveryPhrase={recoveryPhrase}
         sync={sync}
         isConfirming={isConfirming}
-        onConfirming={setIsConfirming}
-        onCorrect={correct}
+        onConfirmingChange={setIsConfirming}
+        onCorrectEntry={correctEntry}
       />
     )
   }
@@ -90,7 +90,10 @@ export const SyncStep = ({
         <p aria-live="polite">Stahuji je ze synchronizačního serveru...</p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button variant={problem ? 'default' : 'outline'} onClick={correct}>
+        <Button
+          variant={problem ? 'default' : 'outline'}
+          onClick={correctEntry}
+        >
           Opravit údaje
         </Button>
         {outcome !== 'emptyWithShortPassword' && (

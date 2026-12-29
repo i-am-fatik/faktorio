@@ -184,6 +184,10 @@ export const ContactList = () => {
   useUnmount(() => {
     dialogVisit.current += 1
   })
+  const trackVisit = () => {
+    const visit = dialogVisit.current
+    return () => dialogVisit.current === visit
+  }
   const filledFromRegistry = useRef<string[]>([])
   const handleCompanyDataFetched = (
     data: RegistryCompanyData,
@@ -203,8 +207,7 @@ export const ContactList = () => {
     const registrationNo = form.getValues('registration_no')
     if (!isValidRegistrationNo(registrySource, registrationNo)) return
 
-    const visit = dialogVisit.current
-    const isStillOpen = () => dialogVisit.current === visit
+    const isStillOpen = trackVisit()
     setIsLoadingRegistry(true)
     try {
       const registryData = await fetchCompanyFromRegistry(
@@ -291,14 +294,17 @@ export const ContactList = () => {
       setNewDialogOpen(false)
       setShowDeleteDialog(false)
     }
-  }, [params.contactId, contactsQuery.data, navigate, editForm, newForm])
+  }, [params.contactId, contactsQuery.data, editForm, newForm])
 
   const focusBeforeDialog = useRef<HTMLElement | null>(null)
   const rememberFocus = () => {
     focusBeforeDialog.current = document.activeElement as HTMLElement
   }
   const returnFocus = () => {
-    if (focusBeforeDialog.current?.isConnected && focusBeforeDialog.current !== document.body) {
+    if (
+      focusBeforeDialog.current?.isConnected &&
+      focusBeforeDialog.current !== document.body
+    ) {
       focusBeforeDialog.current.focus()
     } else {
       focusPageHeading()
@@ -467,7 +473,7 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
 
   // Handle form submission for updating a contact
   const handleUpdateSubmit = async (values: ContactFormSchema) => {
-    const visit = dialogVisit.current
+    const isStillOpen = trackVisit()
     await update.mutateAsync({
       ...values,
       name: values.name as string,
@@ -475,7 +481,7 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
       main_email: values.main_email || null
     })
     contactsQuery.refetch()
-    if (dialogVisit.current !== visit) return
+    if (!isStillOpen()) return
     setEditDialogOpen(false)
     navigate('/contacts')
   }
@@ -484,7 +490,7 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
   const handleCreateSubmit = async (values: ContactFormSchema) => {
     const id = createId()
     const next = returnAddress()
-    const visit = dialogVisit.current
+    const isStillOpen = trackVisit()
     await create.mutateAsync({
       ...values,
       id,
@@ -493,7 +499,7 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
     })
     const refreshed = contactsQuery.refetch()
     if (next) await refreshed
-    if (dialogVisit.current !== visit) return
+    if (!isStillOpen()) return
     focusBeforeDialog.current = null
     setNewDialogOpen(false)
 
@@ -512,14 +518,14 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
   // Handle contact deletion
   const handleDeleteContact = async () => {
     if (contactId) {
-      const visit = dialogVisit.current
+      const isStillOpen = trackVisit()
       await deleteWithInvoices.mutateAsync({
         contactId,
         deleteInvoices: true
       })
       contactsQuery.refetch()
       deleteWithInvoices.reset()
-      if (dialogVisit.current !== visit) return
+      if (!isStillOpen()) return
       focusBeforeDialog.current = null
       setEditDialogOpen(false)
       setShowDeleteDialog(false)

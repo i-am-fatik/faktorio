@@ -1,3 +1,4 @@
+import type { RelayUrl } from '@evolu/common'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { type FormEvent, useState, useSyncExternalStore } from 'react'
 import { FullServerNotice } from '@/components/FullServerNotice'
@@ -10,7 +11,7 @@ import type { LocalDatabase } from '@/lib/local-db/localDatabases'
 import { defaultRelay } from '@/lib/local-db/sync'
 import type { Sharing } from '@/lib/local-db/sharedSettingsSync'
 import { describeState, isServerFull } from '@/lib/local-db/useSyncStatus'
-import { succeeds } from '@/lib/succeeds'
+import { succeedsOrToasts } from '@/lib/succeedsOrToasts'
 
 const askToShare: Sharing = {
   isShared: (servers) =>
@@ -51,7 +52,7 @@ const ServerForm = ({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (await succeeds(() => onSubmit(address.trim()))) {
+    if (await succeedsOrToasts(() => onSubmit(address.trim()))) {
       setAddress(initialAddress)
     }
   }
@@ -124,8 +125,8 @@ const ServerControls = ({ sync }: Pick<LocalDatabase, 'sync'>) => {
   const servers = useSyncExternalStore(sync.servers.subscribe, sync.servers.get)
   const [main] = servers
 
-  const remove = (url: typeof main.url) =>
-    succeeds(() =>
+  const remove = (url: RelayUrl) =>
+    succeedsOrToasts(() =>
       sync.removeServer(
         url,
         (unsynced) => {
@@ -141,8 +142,8 @@ const ServerControls = ({ sync }: Pick<LocalDatabase, 'sync'>) => {
       )
     )
 
-  const chooseMain = (url: typeof main.url) =>
-    succeeds(() =>
+  const chooseMain = (url: RelayUrl) =>
+    succeedsOrToasts(() =>
       sync.chooseMainServer(
         url,
         () =>

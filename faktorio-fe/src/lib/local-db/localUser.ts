@@ -32,14 +32,21 @@ export const storeLocalAuthToken = (user: UserSelectType) => {
 
 export const shortestPassword = 12
 
+export const isPasswordShort = (password: string) => {
+  const { length } = [...password.normalize('NFC')]
+  return length > 0 && length < shortestPassword
+}
+
+export const findPasswordLengthProblem = (password: string) =>
+  isPasswordShort(password)
+    ? `Heslo musí mít alespoň ${shortestPassword} znaků.`
+    : undefined
+
 export const findPasswordProblem = (password: string, repeated: string) => {
   if (password !== repeated) {
     return 'Hesla se liší.'
   }
-  const { length } = [...password.normalize('NFC')]
-  return length > 0 && length < shortestPassword
-    ? `Heslo musí mít alespoň ${shortestPassword} znaků.`
-    : undefined
+  return findPasswordLengthProblem(password)
 }
 
 const passwordAlphabet = 'abcdefghijkmnpqrstuvwxyz23456789'

@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useDb } from '@/lib/local-db/DbContext'
 import type { LocalDatabase } from '@/lib/local-db/localDatabases'
-import { findPasswordProblem } from '@/lib/local-db/localUser'
+import { findPasswordLengthProblem } from '@/lib/local-db/localUser'
 import { SetupScreen } from './SetupScreen'
 
 type Sync = LocalDatabase['sync']
@@ -47,12 +47,12 @@ export const StartUnderPhrase = ({
   recoveryPhrase,
   sync,
   isConfirming,
-  onConfirming,
-  onCorrect
+  onConfirmingChange,
+  onCorrectEntry
 }: Pick<LocalDatabase, 'recoveryPhrase' | 'sync'> & {
   isConfirming: boolean
-  onConfirming: (isConfirming: boolean) => void
-  onCorrect: () => void
+  onConfirmingChange: (isConfirming: boolean) => void
+  onCorrectEntry: () => void
 }) => {
   const { error, forgetError } = useDb()
   const [, navigate] = useLocation()
@@ -69,7 +69,7 @@ export const StartUnderPhrase = ({
   const startNew = async () => {
     const isSame = await recoveryPhrase.hasSamePassword(password)
     const passwordProblem = isSame
-      ? findPasswordProblem(password, password)
+      ? findPasswordLengthProblem(password)
       : 'Heslo se liší od toho, které jste zadali poprvé. Napište ho znovu, nebo opravte údaje.'
     if (passwordProblem) {
       setProblem(passwordProblem)
@@ -84,14 +84,14 @@ export const StartUnderPhrase = ({
     event.preventDefault()
     forgetError()
     setProblem(undefined)
-    onConfirming(true)
+    onConfirmingChange(true)
     try {
       await startNew()
     } catch (failure) {
       console.error(failure)
       setProblem((failure as Error).message)
     } finally {
-      onConfirming(false)
+      onConfirmingChange(false)
     }
   }
 
@@ -139,7 +139,7 @@ export const StartUnderPhrase = ({
             type="button"
             variant="outline"
             disabled={isConfirming}
-            onClick={onCorrect}
+            onClick={onCorrectEntry}
           >
             Opravit údaje
           </Button>

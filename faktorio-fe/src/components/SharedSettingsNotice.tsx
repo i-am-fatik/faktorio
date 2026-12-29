@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label'
 import type { LocalDatabase } from '@/lib/local-db/localDatabases'
 import type { Offer } from '@/lib/local-db/sharedSettings'
 import { describeState } from '@/lib/local-db/useSyncStatus'
-import { succeeds } from '@/lib/succeeds'
+import { succeedsOrToasts } from '@/lib/succeedsOrToasts'
 
 type Sync = LocalDatabase['sync']
 
@@ -30,7 +30,7 @@ const answer = async (
   change: () => Promise<unknown>,
   confirmation?: string
 ) => {
-  if (await succeeds(change)) {
+  if (await succeedsOrToasts(change)) {
     if (!document.activeElement?.matches('input, textarea')) {
       focusPageHeading()
     }

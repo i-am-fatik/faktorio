@@ -31,13 +31,16 @@ const localEnv = {
   VAPID_SUBJECT: 'mailto:admin@example.com'
 }
 
+const forgetVariablesOfOlderVersions = () =>
+  localStorage.removeItem('local_env_vars')
+
 /**
  * Creates a tRPC link that executes procedures locally using the router's createCaller.
  */
 export function createLocalCallerLink<TRouter extends AppRouter>(
   opts: LocalCallerLinkOptions<TRouter>
 ): TRPCLink<TRouter> {
-  localStorage.removeItem('local_env_vars')
+  forgetVariablesOfOlderVersions()
   return () => {
     // This function is called for each operation
     return ({ op }) => {
@@ -101,10 +104,10 @@ export function createLocalCallerLink<TRouter extends AppRouter>(
 
 /** The tRPC link for local mode: runs the API router in the browser against the local database */
 export function createLocalRunLink(
-  localRun: LocalDatabase
+  localDatabase: LocalDatabase
 ): TRPCLink<AppRouter> {
   return createLocalCallerLink({
-    runMutation: localRun.change,
+    runMutation: localDatabase.change,
     router: appRouter,
 
     createContext: () => {
@@ -113,8 +116,8 @@ export function createLocalRunLink(
         req: {} as Request,
         generateToken: () => Promise.resolve(''),
         sendEmail: () => Promise.resolve(),
-        user: localRun.user,
-        db: localRun.db as any as LibSQLDatabase<typeof schema>, // gotta do this conversion, because drizzle types don't work when we define db as union of LibSQL and SQLJs
+        user: localDatabase.user,
+        db: localDatabase.db as any as LibSQLDatabase<typeof schema>, // gotta do this conversion, because drizzle types don't work when we define db as union of LibSQL and SQLJs
         googleGenAIFileManager: {} as any,
         googleGenAI: {} as any
       }

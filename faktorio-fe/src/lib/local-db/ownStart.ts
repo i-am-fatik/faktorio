@@ -62,7 +62,7 @@ export const openOwnStart = ({
       await store([
         ...union([entered], offered).map(listedServer),
         mainServer(entered),
-        ...added.map((url) => addedServerChange(url, true)),
+        ...added.map(addedServerChange),
         settingsUseChange('taking', {
           servers: offered,
           leaving: difference([entered], offered)
@@ -80,10 +80,10 @@ export const openOwnStart = ({
     const [entered] = listServers()
     try {
       const existedBefore = await hasServerRows(evolu)
-      if (!existedBefore && !isSynced(entered)) {
-        return
-      }
       if (!existedBefore) {
+        if (!isSynced(entered)) {
+          return
+        }
         await takeShared(entered)
       }
       if (existedBefore || isEntered(entered)) {

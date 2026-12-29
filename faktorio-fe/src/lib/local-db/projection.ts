@@ -16,7 +16,7 @@ import {
   changesForCopy,
   changesForKept,
   changesReplacingSeen,
-  changesForRow,
+  changesForInvoice,
   distinctVersions,
   type InvoiceVersion,
   loadInvoices,
@@ -139,7 +139,7 @@ export const openProjection = async (
           key,
           values:
             table === 'invoice'
-              ? changesForRow(row, {
+              ? changesForInvoice(row, {
                   stored: storedInvoice(key),
                   seen:
                     seenInvoices.find(({ originalId }) => originalId === key) ??

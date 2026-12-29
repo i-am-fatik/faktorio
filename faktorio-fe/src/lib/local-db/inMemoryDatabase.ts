@@ -184,7 +184,7 @@ const dropTriggers = (database: Database) => {
   }
 }
 
-const takeIbanFromDefaultAccount = (database: Database) =>
+const settleDefaultAccount = (database: Database) =>
   database.run(
     `UPDATE user_invoicing_detail
      SET (default_bank_account_id, iban, swift_bic) = (
@@ -232,7 +232,7 @@ export const prepareDatabase = (
     dropTriggers(database)
     database.run('PRAGMA foreign_keys = OFF')
     replaceRows(stored)
-    takeIbanFromDefaultAccount(database)
+    settleDefaultAccount(database)
     database.run('PRAGMA foreign_keys = ON')
     for (const unique of uniqueIndexes) {
       refuseNewDuplicates(database, unique)

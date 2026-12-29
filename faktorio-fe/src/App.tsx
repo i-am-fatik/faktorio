@@ -58,7 +58,6 @@ const SharedInvoicePage = lazy(() =>
 const RedirectToLocalDbs = () => <Redirect to="/local-dbs" replace />
 const accountPage = <Page,>(page: Page) =>
   accountsOffered ? page : RedirectToLocalDbs
-const StartPage = accountPage(LandingPage)
 
 function AppContent() {
   const { isLoaded } = useUser()
@@ -86,7 +85,9 @@ function AppContent() {
                 <Switch>
                   <Route
                     path="/"
-                    component={isSignedIn ? InvoiceListPage : StartPage}
+                    component={
+                      isSignedIn ? InvoiceListPage : accountPage(LandingPage)
+                    }
                   />
                   <Route path="/login" component={accountPage(LoginPage)} />
                   <Route path="/local-dbs" component={LocalDbManagementPage} />
@@ -151,7 +152,10 @@ function AppWithLocalDb() {
             <Button onClick={() => window.location.reload()}>
               Zkusit znovu
             </Button>
-            <Button variant="outline" onClick={() => leaveDatabase(activeDbName)}>
+            <Button
+              variant="outline"
+              onClick={() => leaveDatabase(activeDbName)}
+            >
               Přejít na seznam databází
             </Button>
           </div>
@@ -161,7 +165,7 @@ function AppWithLocalDb() {
   }
   return (
     <AuthProvider
-      localRun={localDatabase ?? undefined}
+      localDatabase={localDatabase ?? undefined}
       key={localDatabase?.user.id}
     >
       <AppContent />

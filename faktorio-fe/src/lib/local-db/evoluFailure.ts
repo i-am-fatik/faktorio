@@ -32,7 +32,7 @@ const withReason = (error: unknown) => {
   return type ? new EvoluFailure(type) : error
 }
 
-export const failWithEvolu = async <Answer>(
+export const runUntilEvoluFails = async <Answer>(
   evoluError: EvoluErrorDep['evoluError'],
   operation: () => Promise<Answer>
 ) => {
@@ -66,7 +66,7 @@ export const waitForAnswer = (
   ask: () => Promise<unknown>
 ) => {
   const earlierError = evoluError.get()
-  return failWithEvolu(evoluError, () =>
+  return runUntilEvoluFails(evoluError, () =>
     earlierError ? Promise.race([ask(), failWhenLate(earlierError)]) : ask()
   )
 }

@@ -47,12 +47,12 @@ type MenuItem = {
   label: string
   detail?: string
   Icon: LucideIcon
-  isOpen: boolean
+  isCurrent: boolean
   isHighlighted?: boolean
 }
 
 const MenuLink = ({
-  item: { href, label, detail, Icon, isOpen, isHighlighted },
+  item: { href, label, detail, Icon, isCurrent, isHighlighted },
   className
 }: {
   item: MenuItem
@@ -61,7 +61,7 @@ const MenuLink = ({
   <ButtonLink
     href={href}
     variant="ghost"
-    isCurrent={isOpen}
+    isCurrent={isCurrent}
     className={cn(
       'gap-2 hover:bg-surface-strong aria-[current=page]:bg-surface-muted aria-[current=page]:font-bold',
       isHighlighted && 'border border-primary font-semibold',
@@ -110,20 +110,20 @@ export const Header = () => {
       href: '/new-invoice',
       label: 'Vystavit fakturu',
       Icon: Plus,
-      isOpen: isNewInvoice && !isFromTemplate,
+      isCurrent: isNewInvoice && !isFromTemplate,
       isHighlighted: true
     },
     {
       href: '/new-invoice?fromTemplate=true',
       label: 'Vystavit ze šablony',
       Icon: Copy,
-      isOpen: isNewInvoice && isFromTemplate
+      isCurrent: isNewInvoice && isFromTemplate
     },
     {
       href: '/invoices',
       label: 'Faktury',
       Icon: Receipt,
-      isOpen: location === '/' || location.startsWith('/invoices')
+      isCurrent: location === '/' || location.startsWith('/invoices')
     },
     ...(isLocalUser
       ? []
@@ -132,21 +132,21 @@ export const Header = () => {
             href: '/received-invoices',
             label: 'Přijaté',
             Icon: Download,
-            isOpen: location === '/received-invoices'
+            isCurrent: location === '/received-invoices'
           }
         ]),
     {
       href: '/xml-export',
       label: 'Export XML',
       Icon: FileText,
-      isOpen: location === '/xml-export'
+      isCurrent: location === '/xml-export'
     }
   ]
   const contacts: MenuItem = {
     href: '/contacts',
     label: 'Kontakty',
     Icon: Users,
-    isOpen: location.startsWith('/contacts')
+    isCurrent: location.startsWith('/contacts')
   }
   const dataItems: MenuItem[] = [
     contacts,
@@ -154,7 +154,7 @@ export const Header = () => {
       href: '/my-details',
       label: 'Moje fakturační údaje',
       Icon: ScrollIcon,
-      isOpen: location === '/my-details'
+      isCurrent: location === '/my-details'
     },
     ...(isLocalUser
       ? [
@@ -163,7 +163,7 @@ export const Header = () => {
             label: 'Lokální databáze',
             detail: activeDbName ? databaseTitle(activeDbName) : undefined,
             Icon: Database,
-            isOpen: location === '/local-dbs'
+            isCurrent: location === '/local-dbs'
           }
         ]
       : [])
@@ -215,7 +215,9 @@ export const Header = () => {
               disabled
             >
               <Database className="mr-2 h-4 w-4" />
-              <span className="font-mono text-sm">{databaseTitle(activeDbName)}</span>
+              <span className="font-mono text-sm">
+                {databaseTitle(activeDbName)}
+              </span>
             </DropdownMenuItem>
           </>
         ) : (

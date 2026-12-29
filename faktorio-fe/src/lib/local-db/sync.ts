@@ -29,7 +29,7 @@ import {
   findNewestWrite,
   hasPostponedChanges,
   holdsNothing,
-  numbersFirstWrittenAfter
+  invoiceNumbersFirstWrittenAfter
 } from './storedChanges'
 import {
   hasListedServers,
@@ -242,7 +242,7 @@ export const openSync = async (
       sharing
     )
   }
-  const refuseRemoval = (
+  const assertRemovable = (
     url: RelayUrl,
     [main, ...others]: readonly RelayUrl[]
   ) => {
@@ -260,7 +260,7 @@ export const openSync = async (
     isConfirmed = (unsynced: RelayUrl[]) => unsynced.length === 0,
     sharing?: Sharing
   ) => {
-    refuseRemoval(url, listServers())
+    assertRemovable(url, listServers())
     if (!isSynced()) {
       throw new Error(
         'Server odeberete, až bude zařízení synchronizované s hlavním serverem. Počkejte, nebo zvolte jiný hlavní server.'
@@ -272,7 +272,7 @@ export const openSync = async (
       .map(({ url }) => url)
     if (isConfirmed(unsynced)) {
       const stored = await loadServers(evolu)
-      refuseRemoval(url, stored)
+      assertRemovable(url, stored)
       await settings.storeOwnChange(
         [removedServer(url)],
         { applyTo: (servers) => without(servers, url), removed: url },
@@ -335,7 +335,7 @@ export const openSync = async (
     }
     const lastSyncedWrite = readLastSyncedWrite() ?? beforeAllWrites
     return evolu.loadQuery(
-      numbersFirstWrittenAfter(
+      invoiceNumbersFirstWrittenAfter(
         TimestampBytes.orThrow(hexToBytes(lastSyncedWrite))
       ),
       { cache: false }

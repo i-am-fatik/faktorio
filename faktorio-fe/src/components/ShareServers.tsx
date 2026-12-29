@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import type { LocalDatabase } from '@/lib/local-db/localDatabases'
-import { succeeds } from '@/lib/succeeds'
+import { succeedsOrToasts } from '@/lib/succeedsOrToasts'
 
 export const ShareServers = ({ sync }: Pick<LocalDatabase, 'sync'>) => {
   const id = useId()
@@ -23,7 +23,7 @@ export const ShareServers = ({ sync }: Pick<LocalDatabase, 'sync'>) => {
 
   const share = async (event: FormEvent) => {
     event.preventDefault()
-    if (await succeeds(() => sync.settings.share(chosen))) {
+    if (await succeedsOrToasts(() => sync.settings.share(chosen))) {
       setChoices({})
       toast.success('Servery se ostatním nabídnou po synchronizaci.')
     }

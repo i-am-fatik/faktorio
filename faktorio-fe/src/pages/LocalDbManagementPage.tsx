@@ -24,7 +24,7 @@ export function LocalDbManagementPage() {
   const { names, problem: listProblem, reload } = useDatabaseNames()
   const {
     problem: userProblem,
-    setProblem,
+    setProblem: setUserProblem,
     storeAndOpen
   } = useStoreAndOpen('/invoices', {
     replace: false
@@ -35,7 +35,7 @@ export function LocalDbManagementPage() {
 
   const showRemaining = () => {
     setOpeningError(null)
-    setProblem(undefined)
+    setUserProblem(undefined)
     return reload()
   }
   const close = () => {

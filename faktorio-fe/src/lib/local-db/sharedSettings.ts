@@ -138,11 +138,16 @@ export const settingsUseChange = (
   }
 })
 
-export const addedServerChange = (url: RelayUrl, isAdded: boolean): Change => ({
+const addedRowChange = (url: RelayUrl, servers: RelayUrl[]): Change => ({
   table: 'shared_settings_use',
   key: `added ${url}`,
-  values: { state: 'added', servers: JSON.stringify(isAdded ? [url] : []) }
+  values: { state: 'added', servers: JSON.stringify(servers) }
 })
+
+export const addedServerChange = (url: RelayUrl) => addedRowChange(url, [url])
+
+export const forgottenAddedServerChange = (url: RelayUrl) =>
+  addedRowChange(url, [])
 
 export const isMoving = ({ taking, taken, repeated }: SettingsUse) =>
   taking.length > 0 && (!isEqual(taking, taken) || isEqual(taking, repeated))
@@ -157,8 +162,8 @@ export const findOffer = (
   const isFromEarlierSettings = (url: RelayUrl) =>
     use.taken.includes(url) || (isMoving(use) && use.added.includes(url))
   const removed = others.filter(isFromEarlierSettings)
-  const isDifferent =
-    added.length > 0 || removed.length > 0 || shared[0] !== own[0]
+  const changesMain = shared[0] !== own[0]
+  const isDifferent = added.length > 0 || removed.length > 0 || changesMain
   const isBeingTaken = isMoving(use) && isEqual(use.taking, shared)
   if (shared.length === 0 || !isDifferent || isBeingTaken) {
     return null
@@ -168,7 +173,7 @@ export const findOffer = (
     added,
     removed,
     staying: difference(others, removed),
-    changesMain: shared[0] !== own[0],
+    changesMain,
     isKept: isEqual(use.kept, shared)
   }
 }

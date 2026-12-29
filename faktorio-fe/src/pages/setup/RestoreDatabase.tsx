@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label'
 import { ButtonLink } from '@/components/ui/link'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
-import { addSharedDatabase } from '@/lib/local-db/localDatabases'
+import { addDatabaseUnderPhrase } from '@/lib/local-db/localDatabases'
 import {
   findNameProblem,
   findPasswordProblem,
@@ -80,7 +80,7 @@ export const RestoreDatabase = () => {
     }
     const fileName = `${name.trim()}.sqlite`
     await storeAndOpen(fileName, () =>
-      addSharedDatabase(fileName, {
+      addDatabaseUnderPhrase(fileName, {
         phrase,
         password,
         relay: relay.trim(),

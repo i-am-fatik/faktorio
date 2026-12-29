@@ -24,8 +24,8 @@ export function ButtonLink({
   type?: 'button' | 'submit' | 'reset'
   isCurrent?: boolean
 }) {
-  const [isOpen] = useRoute(props.href)
-  const isActive = props.isCurrent ?? isOpen
+  const [matchesRoute] = useRoute(props.href)
+  const isCurrent = props.isCurrent ?? matchesRoute
   const variant = props.variant ?? 'link'
   // One focusable element: the link itself, styled as a button (a <button> inside <a> was two tab stops)
   return (
@@ -36,7 +36,7 @@ export function ButtonLink({
       className={cn(
         props.className,
         // Only text links are underlined; links that look like buttons never are
-        isActive && variant === 'link' ? 'underline' : '',
+        isCurrent && variant === 'link' ? 'underline' : '',
         'cursor-pointer'
       )}
     >
@@ -45,7 +45,7 @@ export function ButtonLink({
         target={props.target}
         rel={props.rel}
         tabIndex={tabIndex}
-        aria-current={isActive ? 'page' : undefined}
+        aria-current={isCurrent ? 'page' : undefined}
       >
         {children}
       </Link>

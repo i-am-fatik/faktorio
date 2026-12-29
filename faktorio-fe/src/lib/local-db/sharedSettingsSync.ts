@@ -11,6 +11,7 @@ import { openOwnStart } from './ownStart'
 import {
   addedServerChange,
   findOffer,
+  forgottenAddedServerChange,
   isMoving,
   loadShared,
   loadUse,
@@ -142,22 +143,23 @@ export const openSharedSettings = async ({
     }
   }
 
-  const forgetAddedExcept = (waiting: RelayUrl[]) =>
-    difference(listServers(), waiting).map((url) =>
-      addedServerChange(url, false)
+  const changesForgettingAddedExcept = (waiting: RelayUrl[]) =>
+    difference(listServers(), waiting).map(forgottenAddedServerChange)
+
+  const changesAfterSharing = (chosen: RelayUrl[]) => [
+    settingsUseChange('taken', { servers: chosen }),
+    settingsUseChange('kept', { servers: chosen }),
+    settingsUseChange('taking', { servers: [] }),
+    ...changesForgettingAddedExcept(
+      difference(findAddedToRemove(use.get()), chosen)
     )
+  ]
 
   const share = async (chosen: RelayUrl[]) => {
     await storeFirstServer()
     await storeShared(shared!, chosen)
-    await store(sharedBy(chosen))
+    await store(changesAfterSharing(chosen))
   }
-  const sharedBy = (chosen: RelayUrl[]) => [
-    settingsUseChange('taken', { servers: chosen }),
-    settingsUseChange('kept', { servers: chosen }),
-    settingsUseChange('taking', { servers: [] }),
-    ...forgetAddedExcept(difference(findAddedToRemove(use.get()), chosen))
-  ]
 
   const storeOwnChange = async (
     changes: Change[],
@@ -202,7 +204,7 @@ export const openSharedSettings = async ({
       }
       return
     }
-    await store([...changes, ...sharedBy(chosen)])
+    await store([...changes, ...changesAfterSharing(chosen)])
   }
 
   const take = async (
@@ -221,7 +223,7 @@ export const openSharedSettings = async ({
     await store([
       ...unlisted.flatMap((url) => [listedServer(url), mainServer(url)]),
       ...missing.map(listedServer),
-      ...missing.map((url) => addedServerChange(url, true)),
+      ...missing.map(addedServerChange),
       settingsUseChange('taking', { servers: offered, leaving: alsoLeft }),
       settingsUseChange('repeated', {
         servers: isEqual(taken, offered) ? offered : []
@@ -234,7 +236,7 @@ export const openSharedSettings = async ({
   const keep = async (offered: RelayUrl[]) => {
     const current = await loadUse(evolu)
     await store([
-      ...forgetAddedExcept(
+      ...changesForgettingAddedExcept(
         isMoving(current) ? current.added : findAddedToRemove(current)
       ),
       settingsUseChange('kept', { servers: offered }),
@@ -248,7 +250,7 @@ export const openSharedSettings = async ({
     const [, ...others] = await loadServers(evolu)
     await store([
       ...intersection(others, findAddedToRemove(current)).map(removedServer),
-      ...current.added.map((url) => addedServerChange(url, false))
+      ...current.added.map(forgottenAddedServerChange)
     ])
   }
 
@@ -283,7 +285,7 @@ export const openSharedSettings = async ({
         ...taking.map(listedServer),
         mainServer(taking[0]),
         ...left.map(removedServer),
-        ...added.map((url) => addedServerChange(url, false)),
+        ...added.map(forgottenAddedServerChange),
         settingsUseChange('taken', { servers: taking }),
         settingsUseChange('repeated', { servers: [] })
       ])

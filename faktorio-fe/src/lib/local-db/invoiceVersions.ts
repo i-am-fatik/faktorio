@@ -300,7 +300,7 @@ export const newInvoice = (originalId: string): StoredInvoice => ({
   state: {}
 })
 
-export const changesForRow = (
+export const changesForInvoice = (
   row: Row | undefined,
   { stored, seen }: { stored: StoredInvoice; seen: StoredInvoice }
 ): Row => {

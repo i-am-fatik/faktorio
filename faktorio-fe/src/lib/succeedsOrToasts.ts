@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 
-export const succeeds = async (change: () => unknown) => {
+export const succeedsOrToasts = async (change: () => unknown) => {
   try {
     await change()
     return true

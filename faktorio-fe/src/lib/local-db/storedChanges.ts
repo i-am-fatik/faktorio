@@ -19,7 +19,7 @@ export const numberOfStoredWrites = createQuery((db) =>
     .select(({ fn }) => fn.countAll<number>().as('count'))
 )
 
-export const numbersFirstWrittenAfter = (timestamp: TimestampBytes) =>
+export const invoiceNumbersFirstWrittenAfter = (timestamp: TimestampBytes) =>
   createQuery((db) =>
     db
       .selectFrom('evolu_history as number')

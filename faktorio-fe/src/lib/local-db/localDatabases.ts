@@ -23,7 +23,7 @@ import type { Database } from 'sql.js'
 import { downloadBlob } from '../downloadBlob'
 import { readLocalLogo, toStoredLogo } from '../invoiceLogoStorage'
 import { carryOver } from './carryOver'
-import { EvoluFailure, failWithEvolu, waitForAnswer } from './evoluFailure'
+import { EvoluFailure, runUntilEvoluFails, waitForAnswer } from './evoluFailure'
 import { evoluSchema, type LocalEvolu } from './evoluSchema'
 import {
   deleteDatabaseFile,
@@ -31,7 +31,7 @@ import {
   openMigratedDatabase,
   readDatabaseFile
 } from './initSql'
-import { databaseTitle, findPasswordProblem } from './localUser'
+import { databaseTitle, isPasswordShort } from './localUser'
 import { openProjection } from './projection'
 import {
   forgetPhraseSaved,
@@ -235,7 +235,7 @@ const onceEvoluAnswers = async <Answer>(operation: () => Promise<Answer>) => {
       tabRefused,
       waitForAnswer(evoluError, async () => (await getEvolu()).loadOwners())
     ])
-    return await failWithEvolu(evoluError, operation)
+    return await runUntilEvoluFails(evoluError, operation)
   } catch (error) {
     isRefused ||=
       error instanceof EvoluFailure && error.type !== 'OtherBuildRunningError'
@@ -405,14 +405,14 @@ export const createDatabase = (name: string, password: string, relay: string) =>
     await storeNamedOwner(secret, name, password ? phrase : undefined)
   })
 
-export const addSharedDatabase = (
+export const addDatabaseUnderPhrase = (
   name: string,
   {
     phrase,
     password,
     relay,
-    isNew = false
-  }: Record<'phrase' | 'password' | 'relay', string> & { isNew?: boolean }
+    isNew
+  }: Record<'phrase' | 'password' | 'relay', string> & { isNew: boolean }
 ) =>
   inOneTabAtATime(async () => {
     await removeUnfinishedOwners()
@@ -435,10 +435,7 @@ export const addSharedDatabase = (
     if (isNew) {
       rememberStarted(ownerId)
     } else {
-      rememberRestored(
-        ownerId,
-        findPasswordProblem(password, password) !== undefined
-      )
+      rememberRestored(ownerId, isPasswordShort(password))
     }
     rememberPhraseSaved(ownerId)
     await storeNamedOwner(secret, name, password ? mnemonic.value : undefined)
