@@ -200,6 +200,17 @@ export default defineConfig({
   server: {
     cors: true,
     host: true,
+    proxy: {
+      '/cnb-rates': {
+        target: 'https://www.cnb.cz',
+        changeOrigin: true,
+        rewrite: (url) =>
+          url.replace(
+            '/cnb-rates',
+            '/cs/financni_trhy/devizovy_trh/kurzy_devizoveho_trhu/denni_kurz.txt'
+          )
+      }
+    },
     fs: {
       // Allow serving files from one level up from the package root
       allow: ['..']

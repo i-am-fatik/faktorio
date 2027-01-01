@@ -30,6 +30,7 @@ import {
 } from '@/components/ui/form'
 import { BankDetailsAccordion } from './BankDetailsAccordion'
 import { DatePicker } from '@/components/ui/date-picker'
+import { useExchangeRate, whyRateIsMissing } from '@/hooks/useExchangeRate'
 import { CurrencySelect } from '@/components/ui/currency-select'
 import { InvoiceTotals } from './InvoiceTotals'
 // import removed: InvoicingDetailsFormSchema
@@ -163,6 +164,16 @@ export const EditInvoicePage = () => {
   const ibanValue = form.watch('iban')
   const swiftBicValue = form.watch('swift_bic')
   const isDirty = form.formState.isDirty
+  const { markRateTyped } = useExchangeRate({
+    currency: formValues.currency,
+    taxableFulfillmentDue: formValues.taxable_fulfillment_due,
+    form,
+    stored: form.formState.defaultValues
+  })
+  const missingRate = whyRateIsMissing(
+    formValues.currency,
+    formValues.exchange_rate
+  )
 
   useEffect(() => {
     if (selectedBankAccountId === 'custom') {
@@ -319,7 +330,11 @@ export const EditInvoicePage = () => {
   const saveButton = (
     <ButtonWithLoader
       isLoading={updateInvoice.isPending}
-      disabled={!form.formState.isDirty || updateInvoice.isPending}
+      disabled={
+        !form.formState.isDirty ||
+        updateInvoice.isPending ||
+        Boolean(missingRate)
+      }
       type="submit"
     >
       Uložit změny
@@ -473,16 +488,11 @@ export const EditInvoicePage = () => {
                   <FormItem>
                     <FormLabel>Kurz</FormLabel>
                     <FormControl>
-                      <Input
-                        type="number"
-                        inputMode="decimal"
-                        min={0}
-                        step={0.01}
-                        {...field}
-                        value={field.value ?? ''}
-                        onChange={(e) => {
-                          const v = e.target.value
-                          field.onChange(v === '' ? null : Number(v))
+                      <LocalizedNumberInput
+                        value={field.value}
+                        onChange={(typedRate) => {
+                          markRateTyped(typedRate)
+                          field.onChange(typedRate ?? null)
                         }}
                       />
                     </FormControl>
@@ -543,7 +553,7 @@ export const EditInvoicePage = () => {
             totalVat={totalVat}
             currency={formValues.currency}
             exchangeRate={exchangeRate}
-            isCzkInvoice={isCzkInvoice}
+            isCzkInvoice={isCzkInvoice && Boolean(formValues.exchange_rate)}
           />
           <Center className="mb-8 flex-col gap-4 md:flex-row">
             {isPhone && saveButton}
@@ -578,6 +588,12 @@ export const EditInvoicePage = () => {
             </Button>
             {!isPhone && saveButton}
           </Center>
+          <p
+            aria-live="polite"
+            className="mb-8 text-center text-sm text-muted-foreground"
+          >
+            {missingRate}
+          </p>
         </form>
       </Form>
       {/* {previewInvoice && <InvoiceDetail invoice={previewInvoice} />} */}

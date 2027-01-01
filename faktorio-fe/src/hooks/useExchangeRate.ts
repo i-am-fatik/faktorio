@@ -7,41 +7,67 @@ interface UseExchangeRateProps {
   currency: string
   taxableFulfillmentDue: string
   form: UseFormReturn<any>
-  isRateTyped?: boolean
+  startsWithTypedRate?: boolean
+  stored?: { currency?: string; exchange_rate?: number | null }
+}
+
+export const whyRateIsMissing = (currency: string, rate?: number | null) => {
+  if (currency === 'CZK' || (rate && rate > 0)) {
+    return ''
+  }
+  return rate == null ? 'Vyplňte kurz.' : 'Kurz musí být větší než nula.'
 }
 
 export const useExchangeRate = ({
   currency,
   taxableFulfillmentDue,
   form,
-  isRateTyped = false
+  startsWithTypedRate = false,
+  stored
 }: UseExchangeRateProps) => {
-  const utils = trpcClient.useUtils()
+  const { client } = trpcClient.useUtils()
+  const storedCurrency = stored?.currency
+  const storedRate = stored?.exchange_rate
 
-  const keepsRate = useRef(isRateTyped)
+  const lastCurrency = useRef(storedCurrency)
+  const currencyOfTypedRate = useRef(startsWithTypedRate ? currency : undefined)
   useEffect(() => {
-    if (keepsRate.current) {
-      keepsRate.current = false
+    const isCurrencyChanged = lastCurrency.current !== currency
+    lastCurrency.current = currency
+    const isStoredCurrency = currency === storedCurrency
+    const keepsStoredRate = isStoredCurrency && !isCurrencyChanged
+    const keepsTypedRate = currencyOfTypedRate.current === currency
+    if (currency?.length !== 3 || keepsTypedRate || keepsStoredRate) {
       return
     }
-    if (!currency || currency.length !== 3) {
-      return
-    }
+    currencyOfTypedRate.current = undefined
 
+    const fillRate = (rate?: number | null) =>
+      form.setValue('exchange_rate', rate, {
+        shouldDirty: storedCurrency !== undefined
+      })
     if (currency === 'CZK') {
-      form.setValue('exchange_rate', 1)
+      fillRate(1)
+      return
+    }
+    if (isStoredCurrency) {
+      fillRate(storedRate)
       return
     }
 
+    fillRate(null)
+    if (!taxableFulfillmentDue) {
+      return
+    }
     let cancelled = false
     const fetchRate = async () => {
       try {
-        const rate = await utils.invoices.getExchangeRate.fetch({
+        const rate = await client.invoices.getExchangeRate.query({
           currency: currency,
           date: djs(taxableFulfillmentDue).format('YYYY-MM-DD')
         })
-        if (!cancelled && rate !== null) {
-          form.setValue('exchange_rate', rate)
+        if (!cancelled && currencyOfTypedRate.current !== currency) {
+          fillRate(rate)
         }
       } catch (error) {
         console.error('Failed to fetch exchange rate:', error)
@@ -51,5 +77,19 @@ export const useExchangeRate = ({
     return () => {
       cancelled = true
     }
-  }, [currency, taxableFulfillmentDue, form, utils.invoices.getExchangeRate])
+  }, [
+    currency,
+    taxableFulfillmentDue,
+    form,
+    client,
+    storedCurrency,
+    storedRate
+  ])
+
+  return {
+    isRateTyped: () => currencyOfTypedRate.current === currency,
+    markRateTyped: (rate?: number | null) => {
+      currencyOfTypedRate.current = rate == null ? undefined : currency
+    }
+  }
 }

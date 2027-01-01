@@ -113,6 +113,7 @@ export function createLocalRunLink(
     createContext: () => {
       return {
         env: localEnv,
+        cnbRatesUrl: '/cnb-rates',
         req: {} as Request,
         generateToken: () => Promise.resolve(''),
         sendEmail: () => Promise.resolve(),

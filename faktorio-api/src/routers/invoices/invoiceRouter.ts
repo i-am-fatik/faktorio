@@ -722,10 +722,11 @@ export const invoiceRouter = trpcContext.router({
           .nullish()
       })
     )
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       return getCNBExchangeRate({
         currency: input.currency,
-        date: input.date
+        date: input.date,
+        ratesUrl: ctx.cnbRatesUrl
       })
     }),
 

@@ -17,6 +17,7 @@ export type TrpcContext = {
   req: Request
   generateToken: (user: UserSelectType) => Promise<string>
   sendEmail: (email: EmailData) => Promise<void>
+  cnbRatesUrl?: string
 }
 // @ts-ignore
 const isBrowser = typeof window !== 'undefined'

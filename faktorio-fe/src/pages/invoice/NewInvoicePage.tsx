@@ -41,7 +41,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { DatePicker } from '@/components/ui/date-picker'
-import { useExchangeRate } from '@/hooks/useExchangeRate'
+import { useExchangeRate, whyRateIsMissing } from '@/hooks/useExchangeRate'
 import { useUnmount } from 'usehooks-ts'
 import { CurrencySelect } from '@/components/ui/currency-select'
 import { InvoiceTotals } from './InvoiceTotals'
@@ -353,11 +353,11 @@ export const NewInvoicePage = () => {
     }
   }, [offeredNumber.data])
 
-  useExchangeRate({
+  const { isRateTyped, markRateTyped } = useExchangeRate({
     currency,
     taxableFulfillmentDue,
     form,
-    isRateTyped: kept?.isRateTyped
+    startsWithTypedRate: kept?.isRateTyped
   })
 
   const applyTemplate = (template: InvoiceTemplate) => {
@@ -438,14 +438,14 @@ export const NewInvoicePage = () => {
     0
   )
 
-  const { isDirty, dirtyFields } = form.formState
+  const { isDirty } = form.formState
   useUnmount(() => {
     if (window.location.pathname !== '/contacts/new') return
     keptInvoice.current = {
       values: form.getValues(),
       offeredNumber: lastOfferedNumber.current,
       bankAccountId: selectedBankAccountId,
-      isRateTyped: Boolean(kept?.isRateTyped || dirtyFields.exchange_rate)
+      isRateTyped: isRateTyped()
     }
   })
   if (duplicateFromInvoiceId && !invoiceToDuplicate) {
@@ -489,7 +489,8 @@ export const NewInvoicePage = () => {
   )
   const missing = [
     !contact && 'Vyberte odběratele.',
-    total === 0 && whyTotalIsZero(invoiceItems)
+    total === 0 && whyTotalIsZero(invoiceItems),
+    whyRateIsMissing(formValues.currency, formValues.exchange_rate)
   ]
     .filter(Boolean)
     .join(' ')
@@ -781,7 +782,10 @@ export const NewInvoicePage = () => {
                     <FormControl>
                       <LocalizedNumberInput
                         value={field.value}
-                        onChange={(rate) => field.onChange(rate ?? null)}
+                        onChange={(typedRate) => {
+                          markRateTyped(typedRate)
+                          field.onChange(typedRate ?? null)
+                        }}
                       />
                     </FormControl>
                   </FormItem>
@@ -847,7 +851,7 @@ export const NewInvoicePage = () => {
             totalVat={totalVat}
             currency={formValues.currency}
             exchangeRate={exchangeRate}
-            isCzkInvoice={isCzkInvoice}
+            isCzkInvoice={isCzkInvoice && Boolean(formValues.exchange_rate)}
           />
           <Center>
             <ButtonWithLoader

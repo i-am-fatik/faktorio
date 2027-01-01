@@ -76,7 +76,7 @@ export const serveFrontend = async () => {
   const server = await preview({
     logLevel: 'silent',
     build: { outDir },
-    preview: { port: 0 }
+    preview: { port: 0, proxy: {} }
   })
   origin = new URL(server.resolvedUrls!.local[0]).origin
   return server
