@@ -197,6 +197,17 @@ export const submitInvoice = async (page: Page, number: string) => {
   await page.getByRole('button', { name: 'Vytvořit fakturu' }).click()
 }
 
+const fillPassword = async (
+  page: Page,
+  password: string,
+  passwordAgain: string
+) => {
+  await page.getByLabel('Heslo k frázi (nepovinné)').fill(password)
+  if (password) {
+    await page.getByLabel('Heslo k frázi znovu').fill(passwordAgain)
+  }
+}
+
 export const fillNewDatabase = async (
   page: Page,
   name: string,
@@ -204,10 +215,7 @@ export const fillNewDatabase = async (
   passwordAgain = password
 ) => {
   await page.getByLabel('Název databáze').fill(name)
-  await page.getByLabel('Heslo k frázi (nepovinné)').fill(password)
-  if (password) {
-    await page.getByLabel('Heslo k frázi znovu').fill(passwordAgain)
-  }
+  await fillPassword(page, password, passwordAgain)
   await page.getByRole('button', { name: 'Vytvořit databázi' }).click()
 }
 
@@ -272,7 +280,9 @@ export const fillRestore = async (
 export const importDatabase = async (
   page: Page,
   name: string,
-  content: number[]
+  content: number[],
+  password = '',
+  passwordAgain = password
 ) => {
   await page.goto(`${origin}/start/import`)
   await page.getByLabel('Exportovaná databáze (.sqlite)').setInputFiles({
@@ -280,6 +290,7 @@ export const importDatabase = async (
     mimeType: 'application/octet-stream',
     buffer: Buffer.from(content)
   })
+  await fillPassword(page, password, passwordAgain)
   await page.getByRole('button', { name: 'Importovat' }).click()
 }
 

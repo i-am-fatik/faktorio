@@ -277,14 +277,19 @@ const storeLogos = async (oldDatabase: Database) => {
 const carryOverFile = async (
   fileName: string,
   content: Uint8Array,
-  oldUserId: string
+  oldUserId: string,
+  password = ''
 ) => {
   const name = NonEmptyTrimmedString100.orThrow(fileName)
   const { createSecret, storeOwner, nameOwner, openOwner } = await getEvolu()
   const oldDatabase = await openMigratedDatabase(content)
   await storeLogos(oldDatabase).catch(console.error)
-  const secret = createSecret()
+  const phrase = ownerSecretToMnemonic(createSecret())
+  const secret = await phraseToOwnerSecret(phrase, password)
   const evolu = await openOwner(await storeOwner(secret))
+  if (password) {
+    await keepPhrase(evolu, phrase)
+  }
   await carryOver(oldDatabase, evolu, oldUserId)
   oldDatabase.close()
   await nameOwner(secret, name)
@@ -441,7 +446,11 @@ export const addDatabaseUnderPhrase = (
     await storeNamedOwner(secret, name, password ? mnemonic.value : undefined)
   })
 
-export const importDatabase = (file: File, oldUserId: string) =>
+export const importDatabase = (
+  file: File,
+  oldUserId: string,
+  password: string
+) =>
   inOneTabAtATime(async () => {
     await removeUnfinishedOwners()
     await refuseUsedName(file.name)
@@ -449,7 +458,7 @@ export const importDatabase = (file: File, oldUserId: string) =>
     if (content.length === 0) {
       throw new Error('Soubor je prázdný.')
     }
-    await carryOverFile(file.name, content, oldUserId)
+    await carryOverFile(file.name, content, oldUserId, password)
   })
 
 export const exportDatabase = async (

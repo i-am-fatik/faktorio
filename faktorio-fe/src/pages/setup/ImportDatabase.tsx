@@ -4,11 +4,15 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ButtonLink } from '@/components/ui/link'
 import { importDatabase } from '@/lib/local-db/localDatabases'
+import { findPasswordProblem } from '@/lib/local-db/localUser'
+import { NewPassword } from './NewPassword'
 import { SetupScreen } from './SetupScreen'
 import { useStoreAndOpen } from './useStoreAndOpen'
 
 export const ImportDatabase = () => {
   const [file, setFile] = useState<File>()
+  const [password, setPassword] = useState('')
+  const [passwordAgain, setPasswordAgain] = useState('')
   const { isStoring, problem, setProblem, storeAndOpen } =
     useStoreAndOpen('/start/phrase')
 
@@ -18,9 +22,14 @@ export const ImportDatabase = () => {
       setProblem('Vyberte soubor .sqlite.')
       return
     }
+    const passwordProblem = findPasswordProblem(password, passwordAgain)
+    if (passwordProblem) {
+      setProblem(passwordProblem)
+      return
+    }
     await storeAndOpen(file.name, async (user) => {
       try {
-        await importDatabase(file, user.id)
+        await importDatabase(file, user.id, password)
       } catch (error) {
         throw new Error(
           `Soubor se nepodařilo importovat: ${(error as Error).message}`
@@ -41,6 +50,12 @@ export const ImportDatabase = () => {
             onChange={(event) => setFile(event.target.files?.[0])}
           />
         </div>
+        <NewPassword
+          password={password}
+          passwordAgain={passwordAgain}
+          onPasswordChange={setPassword}
+          onPasswordAgainChange={setPasswordAgain}
+        />
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={isStoring}>
             {isStoring ? 'Importuji...' : 'Importovat'}

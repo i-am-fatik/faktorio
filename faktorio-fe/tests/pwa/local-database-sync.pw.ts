@@ -407,6 +407,48 @@ test('restores a database with a password only from its phrase and password', as
   await defaultServer.stop()
 })
 
+for (const password of ['louka sponka baterie', '']) {
+  test(`restores an imported file ${password ? 'only from its phrase and password' : 'from its phrase alone'}`, async ({
+    browser
+  }) => {
+    const first = await openDevice(browser)
+    const content = await createOldDatabase([`${thisYear}-001`])
+    await importDatabase(first.page, 'zaloha.sqlite', content, password)
+    await first.page.waitForURL(`${origin}/start/phrase`)
+    await expect(
+      first.page.getByText('Bez ní a bez hesla vám data nikdo neobnoví.')
+    ).toBeVisible({ visible: Boolean(password) })
+    await first.page.goto(`${origin}/contacts`)
+    await expect(contact(first.page, client)).toBeVisible()
+    await first.page.goto(`${origin}/invoices`)
+    await expect(invoice(first.page, `${thisYear}-001`)).toBeVisible()
+    const phrase = await shareDatabase(first.page)
+    await expect(serverRow(first.page, relay.url)).toContainText(
+      'Stav: synchronizováno'
+    )
+
+    const second = await openDevice(browser)
+    await restoreDatabase(second.page, 'druhe', phrase, relay.url, password)
+    await second.page.goto(`${origin}/invoices`)
+    await expect(invoice(second.page, `${thisYear}-001`)).toBeVisible()
+    await second.page.goto(`${origin}/contacts`)
+    await expect(contact(second.page, client)).toBeVisible()
+
+    if (password) {
+      const third = await openDevice(browser)
+      await restoreDatabase(third.page, 'treti', phrase)
+      await expect(third.page.getByText(serverHeldNothing)).toBeVisible()
+      await third.page.goto(`${origin}/contacts`)
+      await expect(
+        third.page.getByText('Zatím tu nejsou žádné kontakty.')
+      ).toBeVisible()
+      await third.page.context().close()
+    }
+    await first.page.context().close()
+    await second.page.context().close()
+  })
+}
+
 test('gives each password of one phrase its own database', async ({
   browser
 }) => {

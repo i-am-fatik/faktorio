@@ -385,6 +385,34 @@ test('opens an imported file and asks to save its phrase', async ({
   await expect(page.getByRole('link', { name: '2026-001' })).toBeVisible()
 })
 
+test('imports nothing under a password it refuses', async ({ browser }) => {
+  const page = await openDevice(browser)
+  const content = await createOldDatabase(['2026-001'])
+  await importDatabase(
+    page,
+    'zaloha.sqlite',
+    content,
+    'louka sponka baterie',
+    'louka sponka'
+  )
+  await expect(page.getByText('Hesla se liší.')).toBeVisible()
+  for (const label of ['Heslo k frázi (nepovinné)', 'Heslo k frázi znovu']) {
+    await page.getByLabel(label).fill('kratke')
+  }
+  await button(page, 'Importovat').click()
+  await expect(
+    page.getByText('Heslo musí mít alespoň 12 znaků.')
+  ).toBeVisible()
+  const other = await page.context().newPage()
+  await other.goto(`${origin}/local-dbs`)
+  await expectChoices(other)
+  await other.close()
+
+  await page.getByLabel('Heslo k frázi (nepovinné)').fill('')
+  await button(page, 'Importovat').click()
+  await page.waitForURL(`${origin}/start/phrase`)
+})
+
 for (const width of [375, 1280]) {
   test(`fits every screen of the setup in ${width} px`, async ({ browser }) => {
     const page = await openDevice(browser)
