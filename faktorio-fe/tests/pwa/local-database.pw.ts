@@ -11,7 +11,6 @@ import {
   createOldDatabase,
   databaseMenu,
   databaseName,
-  defaultSupplyYear,
   deleteDatabase,
   exportDatabase,
   description,
@@ -30,10 +29,10 @@ import {
   startChoice,
   stayOnDevice,
   submitInvoice,
-  submitPrice
+  submitPrice,
+  thisYear
 } from './localDatabasePages'
 
-const year = new Date().getFullYear()
 const readOldFile = (page: Page) =>
   page.evaluate(async (name) => {
     const root = await navigator.storage.getDirectory()
@@ -45,8 +44,8 @@ const editInBothTabs = async (
   [page, other]: Page[],
   [price, otherPrice]: string[]
 ) => {
-  await openForm(page, '2026-001')
-  await openForm(other, '2026-001')
+  await openForm(page, `${thisYear}-001`)
+  await openForm(other, `${thisYear}-001`)
   await savePrice(other, otherPrice)
   await savePrice(page, price)
 }
@@ -372,7 +371,7 @@ test('lets the user decide between two versions of an invoice', async ({
   page
 }) => {
   await leaveOldDatabase(page, await createOldDatabase())
-  await createInvoice(page, `${defaultSupplyYear}-001`)
+  await createInvoice(page, `${thisYear}-001`)
   const other = await context.newPage()
   await editInBothTabs([page, other], ['3000', '2000'])
   const [notice, otherNotice] = [page, other].map((tab) =>
@@ -389,34 +388,34 @@ test('lets the user decide between two versions of an invoice', async ({
   await page.getByRole('link', { name: 'Porovnat verze' }).click()
   await page
     .getByRole('button', {
-      name: `Nechat obě, verze 2 dostane číslo ${defaultSupplyYear}-002`
+      name: `Nechat obě, verze 2 dostane číslo ${thisYear}-002`
     })
     .click()
   await expect(notice).toBeHidden()
   await page.goto(`${origin}/invoices`)
   await expect(
-    page.getByRole('link', { name: `${defaultSupplyYear}-001` })
+    page.getByRole('link', { name: `${thisYear}-001` })
   ).toBeVisible()
   await expect(
-    page.getByRole('link', { name: `${defaultSupplyYear}-002` })
+    page.getByRole('link', { name: `${thisYear}-002` })
   ).toBeVisible()
 })
 
 test('offers a free number to invoices that share one', async ({ page }) => {
   await leaveOldDatabase(
     page,
-    await createOldDatabase([`${year}-002`, `${year}-002`])
+    await createOldDatabase([`${thisYear}-002`, `${thisYear}-002`])
   )
   await page.goto(`${origin}/invoices`)
-  const notice = page.getByText(`Číslo ${year}-002 má víc faktur`)
+  const notice = page.getByText(`Číslo ${thisYear}-002 má víc faktur`)
   await expect(notice).toBeVisible()
   await page
-    .getByRole('button', { name: `Přečíslovat na ${year}-003` })
+    .getByRole('button', { name: `Přečíslovat na ${thisYear}-003` })
     .first()
     .click()
   await expect(notice).toBeHidden()
-  await expect(page.getByRole('link', { name: `${year}-002` })).toBeVisible()
-  await expect(page.getByRole('link', { name: `${year}-003` })).toBeVisible()
+  await expect(page.getByRole('link', { name: `${thisYear}-002` })).toBeVisible()
+  await expect(page.getByRole('link', { name: `${thisYear}-003` })).toBeVisible()
 })
 
 test('tells the user why an invoice was not saved', async ({
@@ -1075,7 +1074,7 @@ test('numbers invoices in the format chosen in own details', async ({
   page
 }) => {
   const database = new (await initSqlJs()).Database(
-    new Uint8Array(await createOldDatabase([`${year}-001`]))
+    new Uint8Array(await createOldDatabase([`${thisYear}-001`]))
   )
   database.run(
     'ALTER TABLE user_invoicing_detail DROP COLUMN invoice_number_format'
@@ -1087,13 +1086,13 @@ test('numbers invoices in the format chosen in own details', async ({
   await page.goto(`${origin}/my-details`)
   const format = page.getByLabel('Formát čísla faktury')
   await expect(format).toHaveValue('{YYYY}-{NNN}')
-  await expect(page.getByText(`dostane číslo ${year}-002`)).toBeVisible()
+  await expect(page.getByText(`dostane číslo ${thisYear}-002`)).toBeVisible()
 
   await format.fill('{YYYY}')
   await expect(page.getByText('právě jedno počítadlo')).toBeVisible()
   await format.fill('{YYYY}-{MM}-{DD}-{N}')
   await expect(
-    page.getByText(new RegExp(`dostane číslo ${year}-\\d\\d-\\d\\d-1$`))
+    page.getByText(new RegExp(`dostane číslo ${thisYear}-\\d\\d-\\d\\d-1$`))
   ).toBeVisible()
   await saveDetails(page)
   await expect(format).toHaveValue('{YYYY}-{MM}-{DD}-{N}')

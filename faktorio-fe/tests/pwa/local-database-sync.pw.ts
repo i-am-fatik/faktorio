@@ -21,7 +21,6 @@ import {
   createInvoice,
   createOldDatabase,
   defaultServerPort,
-  defaultSupplyYear,
   exportDatabase,
   fillNewDatabase,
   fillRestore,
@@ -34,7 +33,9 @@ import {
   savePrice,
   serveFrontend,
   startChoice,
-  stayOnDevice
+  stayOnDevice,
+  thisYear,
+  today
 } from './localDatabasePages'
 
 const expect = playwrightExpect.configure({ timeout: 15_000 })
@@ -787,9 +788,9 @@ test('stops when the number is used on another device', async ({ browser }) => {
   const { first, second, gate, downloads } = await openSharingDevices(browser)
   gate.hold()
   await syncChange(second, () =>
-    createInvoice(second, `${defaultSupplyYear}-001`)
+    createInvoice(second, `${thisYear}-001`)
   )
-  await createInvoice(first, `${defaultSupplyYear}-001`)
+  await createInvoice(first, `${thisYear}-001`)
   await button(first, 'PDF').click()
   await expect(button(first, 'PDF')).toBeDisabled()
   gate.release()
@@ -797,7 +798,7 @@ test('stops when the number is used on another device', async ({ browser }) => {
   await expect(first.getByText('Nejdřív jednu z nich')).toBeVisible()
   const renumber = button(
     first,
-    `Přečíslovat na ${defaultSupplyYear}-002`
+    `Přečíslovat na ${thisYear}-002`
   ).first()
   await expect(renumber).toBeInViewport()
   await button(first, 'ISDOC').click()
@@ -819,8 +820,9 @@ test('offers the next number of the day when the number is used on another devic
   await button(first, 'Uložit').click()
   await expect(first.getByText('Údaje byly úspěšně uloženy')).toBeVisible()
   await first.goto(`${origin}/new-invoice`)
+  await first.getByLabel('Datum zdanitelného plnění').fill(today)
   const offered = first.getByLabel('Číslo faktury')
-  await expect(offered).toHaveValue(/^\d{4}-\d\d-\d\d-1$/)
+  await expect(offered).toHaveValue(`${today}-1`)
   const number = await offered.inputValue()
   gate.hold()
   await syncChange(second, () => createInvoice(second, number))
@@ -866,13 +868,11 @@ test('stops when the invoice was edited on another device', async ({
   gate.close()
 })
 
-const openExportOfLastMonth = async (page: Page) => {
-  const lastMonth = new Date()
-  lastMonth.setDate(0)
-  const quarter = Math.floor(lastMonth.getMonth() / 3) + 1
+const openExportOfThisMonth = async (page: Page) => {
+  const quarter = Math.floor(new Date().getMonth() / 3) + 1
   await page.goto(`${origin}/xml-export`)
   for (const [filter, value] of [
-    ['Rok', String(lastMonth.getFullYear())],
+    ['Rok', thisYear],
     ['Kvartál', `Q${quarter}`]
   ]) {
     await page.getByRole('combobox', { name: filter }).click()
@@ -890,13 +890,13 @@ test('checks the invoices before the tax XML and the bulk download', async ({
   browser
 }) => {
   const { first, second, gate, downloads } = await openSharingDevices(browser)
-  await createInvoice(first, `${defaultSupplyYear}-001`)
+  await createInvoice(first, `${thisYear}-001`)
   await second.goto(`${origin}/invoices`)
-  await expect(invoice(second, `${defaultSupplyYear}-001`)).toBeVisible()
-  await openExportOfLastMonth(first)
-  await expect(invoice(first, `${defaultSupplyYear}-001`)).toBeVisible()
+  await expect(invoice(second, `${thisYear}-001`)).toBeVisible()
+  await openExportOfThisMonth(first)
+  await expect(invoice(first, `${thisYear}-001`)).toBeVisible()
   gate.hold()
-  await createInvoice(second, `${defaultSupplyYear}-002`)
+  await createInvoice(second, `${thisYear}-002`)
   await saveTaxNumber(second, 'CZ87654321')
   const taxReturn = download(first, 'XML Daňové přiznání')
   await expect(button(first, 'XML Daňové přiznání')).toBeDisabled()
@@ -906,9 +906,9 @@ test('checks the invoices before the tax XML and the bulk download', async ({
 
   gate.hold()
   await syncChange(second, () =>
-    createInvoice(second, `${defaultSupplyYear}-003`)
+    createInvoice(second, `${thisYear}-003`)
   )
-  await createInvoice(first, `${defaultSupplyYear}-003`)
+  await createInvoice(first, `${thisYear}-003`)
   await first.goto(`${origin}/invoices`)
   await downloadAll(first, 'CSV')
   await expect(button(first, 'Generuji...')).toBeDisabled()
@@ -916,13 +916,13 @@ test('checks the invoices before the tax XML and the bulk download', async ({
   const stopped = first.getByText('Nejdřív jednu z nich')
   await expect(stopped).toBeVisible()
 
-  await openExportOfLastMonth(first)
+  await openExportOfThisMonth(first)
   await button(first, 'XML Kontrolní hlášení').click()
   await expect(stopped).toBeVisible()
   expect(downloads).toHaveLength(1)
-  await button(first, `Přečíslovat na ${defaultSupplyYear}-004`).first().click()
+  await button(first, `Přečíslovat na ${thisYear}-004`).first().click()
   await expect(
-    button(first, `Přečíslovat na ${defaultSupplyYear}-004`)
+    button(first, `Přečíslovat na ${thisYear}-004`)
   ).toHaveCount(0)
   await download(first, 'XML Kontrolní hlášení')
 
@@ -933,10 +933,10 @@ test('checks the invoices before the tax XML and the bulk download', async ({
   ])
   const content = await readFile(await archive.path(), 'latin1')
   for (const number of ['001', '002', '003', '004']) {
-    expect(content).toContain(`jan_novak-${defaultSupplyYear}-${number}.pdf`)
+    expect(content).toContain(`jan_novak-${thisYear}-${number}.pdf`)
   }
 
-  await openExportOfLastMonth(first)
+  await openExportOfThisMonth(first)
   downloads.length = 0
   gate.hold()
   await saveTaxNumber(second, '')

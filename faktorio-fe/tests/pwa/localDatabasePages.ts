@@ -8,7 +8,6 @@ import { readdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import dayjs from 'dayjs'
 import initSqlJs from 'sql.js'
 import { build, preview } from 'vite'
 import { findFreePort } from '../../src/lib/local-db/openTestRelay'
@@ -18,7 +17,6 @@ const migrations = fileURLToPath(
   new URL('../../../faktorio-db/drizzle/', import.meta.url)
 )
 const outDir = path.join(tmpdir(), 'faktorio-local-database')
-export const defaultSupplyYear = dayjs().subtract(1, 'month').year()
 
 export const databaseName = 'firma'
 export const fileName = `${databaseName}.sqlite`
@@ -26,7 +24,8 @@ export const apiHost = 'api.example.test'
 export const client = 'Odběratel Alfa'
 export const clientWebsite = 'odberatel-alfa.example'
 export const description = 'Vývoj tajného projektu'
-const today = new Date().toISOString().slice(0, 10)
+export const today = new Date().toISOString().slice(0, 10)
+export const thisYear = today.slice(0, 4)
 const localUser = {
   id: 'old-user',
   name: 'Jan Novák',
@@ -191,6 +190,7 @@ export const savePrice = async (page: Page, price: string) => {
 
 export const submitInvoice = async (page: Page, number: string) => {
   await expect(page.getByTestId('contact-combobox')).toContainText(client)
+  await page.getByLabel('Datum zdanitelného plnění').fill(today)
   await page.getByLabel('Číslo faktury').fill(number)
   await page.getByPlaceholder('Popis položky').fill(description)
   await page.getByPlaceholder('Cena/jedn.').fill('1000')
