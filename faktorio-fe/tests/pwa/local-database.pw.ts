@@ -56,6 +56,24 @@ const deleteInvoice = async (page: Page, number: string) => {
   await page.getByRole('button', { name: 'Smazat' }).click()
 }
 
+const deletionNotice = (page: Page, number: string) =>
+  page.getByRole('listitem').filter({ hasText: `Faktura ${number} smazána.` })
+
+const takeBack = async (page: Page, number: string) => {
+  const notice = deletionNotice(page, number)
+  await notice.hover()
+  await notice.getByRole('button', { name: 'Zrušit smazání' }).click()
+}
+
+const openWithInvoices = async (page: Page, numbers: string[]) => {
+  await leaveOldDatabase(page, await createOldDatabase(numbers))
+  await page.goto(`${origin}/invoices`)
+  await expect(invoiceLink(page, numbers[0])).toBeVisible()
+}
+
+const invoiceLink = (page: Page, number: string) =>
+  page.getByRole('link', { name: number, exact: true })
+
 const openContact = async (page: Page, name: string) => {
   await page.goto(`${origin}/contacts`)
   await contact(page, name).click()
@@ -133,9 +151,7 @@ test('keeps an old database, what was added and what was deleted', async ({
   await page.goto(`${origin}/invoices`)
   await expect(page.getByRole('link', { name: '2026-001' })).toBeVisible()
   await deleteInvoice(page, '2026-001')
-  await expect(page.getByText('Faktura smazána.')).toBeVisible({
-    timeout: 15_000
-  })
+  await expect(page.getByText('Faktura 2026-001 smazána.')).toBeVisible()
 
   await page.reload()
   await expect(page.getByRole('link', { name: '2026-002' })).toBeVisible()
@@ -414,8 +430,12 @@ test('offers a free number to invoices that share one', async ({ page }) => {
     .first()
     .click()
   await expect(notice).toBeHidden()
-  await expect(page.getByRole('link', { name: `${thisYear}-002` })).toBeVisible()
-  await expect(page.getByRole('link', { name: `${thisYear}-003` })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: `${thisYear}-002` })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: `${thisYear}-003` })
+  ).toBeVisible()
 })
 
 test('tells the user why an invoice was not saved', async ({
@@ -432,9 +452,7 @@ test('tells the user why an invoice was not saved', async ({
   const other = await context.newPage()
   await other.goto(`${origin}/invoices`)
   await deleteInvoice(other, '2026-001')
-  await expect(other.getByText('Faktura smazána.')).toBeVisible({
-    timeout: 15_000
-  })
+  await expect(other.getByText('Faktura 2026-001 smazána.')).toBeVisible()
   await submitPrice(page, '2000')
   await expect(page.getByText('Invoice not found')).toBeVisible()
   await expect(page.getByPlaceholder('Cena/jedn.')).toHaveValue('2000')
@@ -1361,4 +1379,85 @@ test('keeps a bank account that arrives while the details are being saved', asyn
   for (const tab of [page, other]) {
     await expect(accountNumber(tab)).toHaveValue('19-2000145399/0800')
   }
+})
+
+test('keeps an invoice deleted when the page is left or reloaded right after', async ({
+  page
+}) => {
+  await openWithInvoices(page, [`${thisYear}-001`, `${thisYear}-002`])
+  await deleteInvoice(page, `${thisYear}-001`)
+  await expect(deletionNotice(page, `${thisYear}-001`)).toBeVisible()
+  await goInsideApp(page, '/contacts')
+  await expect(contact(page, client)).toBeVisible()
+  await goInsideApp(page, '/invoices')
+  await expect(invoiceLink(page, `${thisYear}-002`)).toBeVisible()
+  await expect(invoiceLink(page, `${thisYear}-001`)).toBeHidden()
+  await expect(deletionNotice(page, `${thisYear}-001`)).toBeVisible()
+
+  await page.reload()
+  await expect(invoiceLink(page, `${thisYear}-002`)).toBeVisible()
+  await expect(invoiceLink(page, `${thisYear}-001`)).toBeHidden()
+})
+
+test('keeps an invoice listed when its deletion is not stored', async ({
+  page
+}) => {
+  await openWithInvoices(page, [`${thisYear}-001`])
+  await page.evaluate(() => {
+    const hourAgo = Date.now() - 3_600_000
+    Date.now = () => hourAgo
+  })
+  await deleteInvoice(page, `${thisYear}-001`)
+  await expect(page.getByText('Změnu nelze uložit, hodiny')).toBeVisible()
+  await expect(invoiceLink(page, `${thisYear}-001`)).toBeVisible()
+  await expect(deletionNotice(page, `${thisYear}-001`)).toHaveCount(0)
+})
+
+test('takes a deletion back from another page, also of the only invoice', async ({
+  page
+}) => {
+  await openWithInvoices(page, [`${thisYear}-001`])
+  await deleteInvoice(page, `${thisYear}-001`)
+  await expect(page.getByText('Zatím tu nejsou žádné faktury.')).toBeVisible()
+  await takeBack(page, `${thisYear}-001`)
+  await expect(invoiceLink(page, `${thisYear}-001`)).toBeVisible()
+  await expect(deletionNotice(page, `${thisYear}-001`)).toBeHidden()
+
+  await deleteInvoice(page, `${thisYear}-001`)
+  await expect(deletionNotice(page, `${thisYear}-001`)).toBeVisible()
+  await goInsideApp(page, '/contacts')
+  await expect(contact(page, client)).toBeVisible()
+  await takeBack(page, `${thisYear}-001`)
+  await expect(deletionNotice(page, `${thisYear}-001`)).toBeHidden()
+  await goInsideApp(page, '/invoices')
+  await expect(invoiceLink(page, `${thisYear}-001`)).toBeVisible()
+  await page.reload()
+  await expect(invoiceLink(page, `${thisYear}-001`)).toBeVisible()
+})
+
+test('takes back the first of two deletions', async ({ page }) => {
+  await openWithInvoices(page, [`${thisYear}-001`, `${thisYear}-002`])
+  await deleteInvoice(page, `${thisYear}-001`)
+  await expect(deletionNotice(page, `${thisYear}-001`)).toBeVisible()
+  await deleteInvoice(page, `${thisYear}-002`)
+  await deletionNotice(page, `${thisYear}-002`).hover()
+  await takeBack(page, `${thisYear}-001`)
+  await expect(invoiceLink(page, `${thisYear}-001`)).toBeVisible()
+  await expect(invoiceLink(page, `${thisYear}-002`)).toBeHidden()
+})
+
+test('offers to take a deletion back only in its own database', async ({
+  page
+}) => {
+  await openWithInvoices(page, [`${thisYear}-001`])
+  await createDatabase(page, 'druha')
+  await openButton(page, databaseName).click()
+  await page.waitForURL(`${origin}/invoices`)
+  await deleteInvoice(page, `${thisYear}-001`)
+  await expect(deletionNotice(page, `${thisYear}-001`)).toBeVisible()
+
+  await goInsideApp(page, '/local-dbs')
+  await openButton(page, 'druha').click()
+  await expect(page.getByText('Zatím tu nejsou žádné faktury.')).toBeVisible()
+  await expect(deletionNotice(page, `${thisYear}-001`)).toHaveCount(0)
 })

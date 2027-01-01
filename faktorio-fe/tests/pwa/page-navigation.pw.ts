@@ -416,7 +416,7 @@ test('the first invoice from another tab replaces the empty list', async ({
 test('a list without a result offers the way back', async ({ page }) => {
   await leaveOldDatabase(
     page,
-    await createOldDatabase(['2025-001'])
+    await createOldDatabase(['2025-001', '2025-002'])
   )
   const emptyYear = new Date().getFullYear() - 2
   await page.goto(`${origin}/invoices?year=${emptyYear}`)

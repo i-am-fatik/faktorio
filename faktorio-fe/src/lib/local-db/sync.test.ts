@@ -505,3 +505,64 @@ describe('with another server', () => {
     notebook.stop()
   })
 })
+
+it.each([
+  ['an invoice', [1000]],
+  ['both versions of an invoice in conflict', [2000, 3000]]
+])(
+  'brings %s back on every device when its deletion is taken back',
+  async (_, prices) => {
+    const owner = createTestOwner()
+    const notebook = await openConnected(owner)
+    const phone = await openConnected(owner)
+    const synchronize = async () => {
+      expect(await notebook.finishSync()).toBe(true)
+      expect(await phone.finishSync()).toBe(true)
+    }
+    const readInvoice = async ({ evolu }: Device) => {
+      const { caller, storedInvoices } = await openTestDatabase(evolu)
+      const [{ id }] = await caller.invoices.listInvoices({})
+      return {
+        invoice: await caller.invoices.getById({ id }),
+        prices: storedInvoices()[0].currentVersions.map(
+          ({ document }) => JSON.parse(String(document.items))[0].unit_price
+        )
+      }
+    }
+
+    await saveInvoice(notebook, '2027-001')
+    const places = await Promise.all(
+      prices.map(() => openTestDatabase(notebook.evolu))
+    )
+    const [{ id }] = await places[0].caller.invoices.listInvoices({})
+    for (const [index, place] of places.entries()) {
+      const [contact] = await place.caller.contacts.all()
+      await place.change(() =>
+        place.caller.invoices.update({
+          id,
+          ...testInvoice(contact.id, '2027-001', prices[index])
+        })
+      )
+    }
+    const opened = await openTestDatabase(notebook.evolu)
+    await opened.change(() =>
+      opened.caller.invoices.markAsPaid({ id, paidOn: '2027-01-01' })
+    )
+    const before = await readInvoice(notebook)
+    expect(before.prices).toEqual(prices)
+    expect(before.invoice).toMatchObject({ paid_on: '2027-01-01' })
+    expect(before.invoice.items).toHaveLength(2)
+
+    const seen = opened.findInvoice(id)!
+    await opened.change(() => opened.caller.invoices.delete({ id }), [seen])
+    const deleted = opened.findInvoice(id)!
+    await synchronize()
+    const onPhone = await openTestDatabase(phone.evolu)
+    expect(await onPhone.caller.invoices.listInvoices({})).toEqual([])
+
+    await opened.takeBackDeletion(seen, deleted)
+    await synchronize()
+    expect(await readInvoice(notebook)).toEqual(before)
+    expect(await readInvoice(phone)).toEqual(before)
+  }
+)

@@ -8,6 +8,7 @@ import React, {
   ReactNode
 } from 'react'
 import { flushSync } from 'react-dom'
+import { toast } from 'sonner'
 import { createId } from '@paralleldrive/cuid2'
 import type { UserSelectType } from 'faktorio-db/schema'
 import type { createLocalRunLink } from '../createLocalCallerLink'
@@ -119,6 +120,12 @@ export function DbProvider({ children }: DbProviderProps) {
     [localDatabase]
   )
   useEffect(() => localDatabase?.sync.start(), [localDatabase])
+  useEffect(() => {
+    const dismissNotices = () => void toast.dismiss()
+    if (localDatabase) {
+      return dismissNotices
+    }
+  }, [localDatabase])
 
   // Load a database by name
   const loadDatabase = async (

@@ -6,10 +6,13 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useDb } from '@/lib/local-db/DbContext'
+import type { LocalDatabase } from '@/lib/local-db/localDatabases'
 import { seenInvoicesContext } from '@/lib/local-db/seenInvoices'
+import { succeedsOrToasts } from '@/lib/succeedsOrToasts'
 import { trpcClient } from '@/lib/trpcClient'
 
 import { useState } from 'react'
+import { toast } from 'sonner'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { ButtonLink } from '@/components/ui/link'
@@ -104,12 +107,37 @@ export function InvoiceListPage() {
   }
 
   // Define handler functions to pass to InvoiceTable
-  const prepareInvoiceDeletion = (id: string) => {
-    const seen = seenInvoicesContext(localDatabase)
-    return async () => {
+  const deleteFromServer = async (id: string) => {
+    await client.invoices.delete.mutate({ id })
+    await q.refetch()
+  }
+
+  const deleteFromDevice = async (
+    database: LocalDatabase,
+    id: string,
+    number: string
+  ) => {
+    const findInvoice = () =>
+      database.storedInvoices().find(({ originalId }) => originalId === id)!
+    const seen = seenInvoicesContext(database)
+    const seenInvoice = findInvoice()
+    try {
       await client.invoices.delete.mutate({ id }, seen)
-      await q.refetch()
+    } catch {
+      return
     }
+    const deletedInvoice = findInvoice()
+    toast.success(`Faktura ${number} smazána.`, {
+      duration: 10_000,
+      action: {
+        label: 'Zrušit smazání',
+        onClick: () =>
+          succeedsOrToasts(() =>
+            database.takeBackDeletion(seenInvoice, deletedInvoice)
+          )
+      }
+    })
+    await q.refetch()
   }
 
   const handleMarkAsUnpaid = async (id: string) => {
@@ -212,7 +240,12 @@ export function InvoiceListPage() {
         <IssuedInvoiceTable
           invoices={invoices}
           isLoading={q.isLoading || isCheckingDatabase}
-          prepareDeletion={prepareInvoiceDeletion}
+          deleteInvoice={
+            localDatabase
+              ? (id, number) => deleteFromDevice(localDatabase, id, number)
+              : deleteFromServer
+          }
+          waitsBeforeDeleting={!localDatabase}
           onMarkAsPaid={handleOpenMarkAsPaidDialog}
           onMarkAsUnpaid={handleMarkAsUnpaid}
           showTotals={true}

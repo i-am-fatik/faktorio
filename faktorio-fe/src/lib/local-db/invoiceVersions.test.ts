@@ -622,3 +622,21 @@ it.each([
     expect(here.nextFreeNumber('2026-12-01')).toBe(next)
   }
 )
+
+it('lists both invoices when a deletion is taken back after its number was used', async () => {
+  const { id, alfa, here } = await openInTwoPlaces()
+  const seen = here.findInvoice(id)!
+  await here.change(() => here.caller.invoices.delete({ id }))
+  const deleted = here.findInvoice(id)!
+  await here.change(() =>
+    here.caller.invoices.create(testInvoice(alfa, '2026-001', 5000))
+  )
+  await here.takeBackDeletion(seen, deleted)
+  for (const opened of [here, await open()]) {
+    expect(await opened.caller.invoices.listInvoices({})).toHaveLength(2)
+    expect(opened.findSharedNumbers().map(({ number }) => number)).toEqual([
+      '2026-001',
+      '2026-001'
+    ])
+  }
+})

@@ -172,6 +172,26 @@ export const openProjection = async (
       ])
     )
 
+  const takeBackDeletion = (seen: StoredInvoice, deleted: StoredInvoice) => {
+    const seenWithDeletion = {
+      ...seen,
+      currentVersions: [
+        ...seen.currentVersions,
+        ...deleted.currentVersions.filter(({ isDeleted }) => isDeleted)
+      ]
+    }
+    return write(() =>
+      storeTogether(
+        evolu,
+        seen.currentVersions.map((version) => ({
+          table: 'invoice',
+          key: seen.originalId,
+          values: changesReplacingSeen(seenWithDeletion, version)
+        }))
+      )
+    )
+  }
+
   const nextFreeNumber = (supplyDate: string) => {
     const [details] = select(
       database,
@@ -261,6 +281,7 @@ export const openProjection = async (
     findConflicts,
     findSharedNumbers,
     resolveConflict,
+    takeBackDeletion,
     nextFreeNumber,
     keepBothVersions,
     renumber,

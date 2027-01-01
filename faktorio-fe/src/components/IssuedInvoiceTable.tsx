@@ -86,7 +86,8 @@ type CurrencyTotals = {
 interface InvoiceTableProps {
   invoices: Invoice[]
   isLoading: boolean
-  prepareDeletion?: (id: string) => () => Promise<void>
+  deleteInvoice?: (id: string, number: string) => Promise<void>
+  waitsBeforeDeleting?: boolean
   onMarkAsPaid?: (id: string, number: string) => void
   onMarkAsUnpaid?: (id: string) => Promise<void>
   showTotals?: boolean
@@ -98,7 +99,8 @@ interface InvoiceTableProps {
 export function IssuedInvoiceTable({
   invoices,
   isLoading,
-  prepareDeletion,
+  deleteInvoice,
+  waitsBeforeDeleting,
   onMarkAsPaid,
   onMarkAsUnpaid,
   showTotals = true, // Default to showing totals
@@ -231,7 +233,7 @@ export function IssuedInvoiceTable({
           </DropdownMenuItem>
         )}
 
-        {prepareDeletion && (
+        {deleteInvoice && (
           <RemoveDialogUncontrolled
             title={
               <span>
@@ -239,16 +241,21 @@ export function IssuedInvoiceTable({
               </span>
             }
             onRemove={async () => {
+              if (!waitsBeforeDeleting) {
+                await deleteInvoice(invoice.id, invoice.number)
+                return
+              }
               const takeBackTimeout = 1000 * 10
               const invoiceIdToDelete = invoice.id
-              const deleteInvoice = prepareDeletion(invoiceIdToDelete)
               const showInvoice = () =>
                 setInvoiceIdsToDelete((prev) => {
                   prev.delete(invoiceIdToDelete)
                   return new Set(prev)
                 })
               const timeoutId = setTimeout(async () => {
-                await deleteInvoice().finally(showInvoice)
+                await deleteInvoice(invoiceIdToDelete, invoice.number).finally(
+                  showInvoice
+                )
                 toast.success('Faktura smazána.')
               }, takeBackTimeout)
               toast('Faktura bude smazána za 10 sekund.', {
