@@ -12,7 +12,7 @@ import {
   DownloadIcon,
   Loader2Icon
 } from 'lucide-react'
-import Papa from 'papaparse'
+import { toCsv } from '@/lib/csv'
 import { trpcClient, type RouterOutputs } from '@/lib/trpcClient'
 import { downloadBlob } from '@/lib/downloadBlob'
 import { useHandOver } from '@/lib/local-db/useHandOver'
@@ -75,7 +75,7 @@ export function InvoicesDownloadButton({
 
       if (format === 'csv') {
         downloadBlob(
-          new Blob([Papa.unparse(allInvoices)], { type: 'text/csv' }),
+          new Blob([toCsv(allInvoices)], { type: 'text/csv' }),
           fileName
         )
         return

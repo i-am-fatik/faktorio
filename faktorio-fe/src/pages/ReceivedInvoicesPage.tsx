@@ -45,7 +45,7 @@ import {
 import { SpinnerContainer } from '@/components/SpinnerContainer'
 import { trpcClient } from '@/lib/trpcClient'
 import { cn } from '@/lib/utils'
-import Papa from 'papaparse'
+import { toCsv } from '@/lib/csv'
 import { useAuth } from '@/lib/AuthContext'
 import {
   RECEIVED_INVOICE_FORM_DEFAULT_VALUES,
@@ -914,7 +914,7 @@ export function ReceivedInvoicesPage() {
                             variant="outline"
                             size="sm"
                             onClick={() => {
-                              const csv = Papa.unparse(invoices)
+                              const csv = toCsv(invoices)
                               const blob = new Blob([csv], {
                                 type: 'text/csv'
                               })

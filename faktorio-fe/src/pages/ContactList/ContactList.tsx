@@ -42,6 +42,7 @@ import { useEffect, useState, useRef, useMemo } from 'react'
 import { SpinnerContainer } from '@/components/SpinnerContainer'
 import { z } from 'zod/v4'
 import Papa from 'papaparse'
+import { readCsvRow, toCsv } from '@/lib/csv'
 import { toast } from 'sonner'
 import {
   UploadIcon,
@@ -361,7 +362,7 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
     })
 
     // Convert to CSV
-    const csv = Papa.unparse(csvData)
+    const csv = toCsv(csvData)
 
     // Create and download file
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
@@ -391,7 +392,9 @@ Company Ltd,123 Main St,,Prague,10000,CZ,12345678,CZ12345678,1234567890/0100,CZ1
       skipEmptyLines: true,
       complete: async (results) => {
         try {
-          const contacts = results.data as Record<string, string>[]
+          const contacts = (results.data as Record<string, string>[]).map(
+            readCsvRow
+          )
 
           // Map CSV fields to contact fields and validate with Zod schema
           const validContacts: z.infer<typeof contactCreateFormSchema>[] = []

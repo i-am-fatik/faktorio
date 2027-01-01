@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import {
   client,
   contact,
@@ -34,6 +35,13 @@ const field = (page: Page, name: string) =>
 const editInvoice = (page: Page) => button(page, 'Upravit')
 const createButton = (page: Page) =>
   page.getByRole('button', { name: 'Vytvořit fakturu' })
+const downloadFromMenu = async (page: Page, item: string) => {
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('menuitem', { name: item, exact: true }).click()
+  ])
+  return readFile(await file.path(), 'utf8')
+}
 
 const answerFromRegistry = (page: Page, dic?: string) =>
   page.addInitScript(
@@ -154,6 +162,38 @@ test('saves a contact imported with a name only', async ({ page }) => {
     client,
     'Brno'
   ])
+})
+
+test('a contact named like a formula leaves as text and comes back', async ({
+  page
+}) => {
+  const formula = '=1+1'
+  await openStoredContact(page)
+  await field(page, 'Jméno').fill(formula)
+  await button(page, 'Uložit').click()
+  await expect(contact(page, formula)).toBeVisible()
+  await button(page, 'CSV').click()
+  const contacts = await downloadFromMenu(page, 'Export CSV')
+  expect(contacts).toContain(`alfa,'${formula},`)
+
+  await page.goto(`${origin}/new-invoice`)
+  await expect(page.getByTestId('contact-combobox')).toContainText(formula)
+  await field(page, 'Cena/jedn.').fill('100')
+  await createButton(page).click()
+  await expect(editInvoice(page)).toBeVisible()
+  await page.goto(`${origin}/invoices?year=all`)
+  await button(page, 'Stáhnout').click()
+  const invoices = await downloadFromMenu(page, 'CSV')
+  expect(invoices).toContain(`,'${formula},`)
+
+  await createDatabase(page, 'druha')
+  await page.goto(`${origin}/contacts`)
+  await page.locator('input[accept=".csv"]').setInputFiles({
+    name: 'kontakty.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(contacts)
+  })
+  await expect(contact(page, formula)).toBeVisible()
 })
 
 test('nobody becomes a VAT payer by filling in the details by hand', async ({
