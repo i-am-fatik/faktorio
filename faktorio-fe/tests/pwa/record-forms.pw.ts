@@ -221,6 +221,69 @@ for (const [dic, isPayer] of [
   })
 }
 
+const slovakCompany = {
+  identifiers: [{ value: '00123456', validFrom: '2020-01-01' }],
+  fullNames: [{ value: 'Nová firma, a.s.', validFrom: '2020-01-01' }],
+  addresses: [
+    {
+      validFrom: '2020-01-01',
+      street: 'Nová',
+      buildingNumber: '12',
+      postalCodes: ['04001'],
+      municipality: { value: 'Košice' },
+      country: { value: 'Slovenská republika' }
+    }
+  ]
+}
+
+for (const form of ['contacts/new', 'my-details']) {
+  test(`the Slovak registry fills in ${form} and keeps the typed DIČ`, async ({
+    page
+  }) => {
+    let isAnswering = false
+    await page.route('https://api.statistics.sk/**', (route) =>
+      isAnswering
+        ? route.fulfill({
+            headers: { 'Access-Control-Allow-Origin': '*' },
+            json: { results: [slovakCompany] }
+          })
+        : route.fulfill({ status: 503 })
+    )
+    await createDatabase(page, 'firma')
+    await page.goto(`${origin}/${form}`)
+    await field(page, 'Jméno').fill('Vyplněno ručně')
+    if (form === 'my-details') {
+      await page.getByRole('checkbox', { name: 'Plátce DPH' }).check()
+    }
+    await field(page, 'DIČ').fill('SK2020123456')
+    await field(page, 'IČO').fill('123 456')
+    await page.getByRole('combobox', { name: 'Registr' }).click()
+    await page.getByRole('option', { name: 'RPO (SR)' }).click()
+    await button(page, 'Načíst z RPO (SR)').click()
+    await expect(
+      page.getByText('Registr RPO (SR) neodpovídá, zkuste to za chvíli.')
+    ).toBeVisible()
+    await expect(field(page, 'Jméno')).toHaveValue('Vyplněno ručně')
+
+    isAnswering = true
+    await button(page, 'Načíst z RPO (SR)').click()
+    for (const [name, value] of Object.entries({
+      IČO: '00123456',
+      Jméno: 'Nová firma, a.s.',
+      DIČ: 'SK2020123456',
+      Ulice: 'Nová 12',
+      Město: 'Košice',
+      'Poštovní směrovací číslo': '04001',
+      Země: 'Slovenská republika'
+    })) {
+      await expect(field(page, name)).toHaveValue(value)
+    }
+    if (form === 'my-details') {
+      await saveDetails(page)
+    }
+  })
+}
+
 test('a stored VAT payer stays one', async ({
   page
 }) => {

@@ -29,6 +29,7 @@ import { zodResolver } from '@/lib/zodResolver'
 import { isUndefined, mapValues, omitBy, pick } from 'lodash-es'
 import {
   CompanyRegistry,
+  explainRegistryProblem,
   fetchCompanyFromRegistry,
   isValidRegistrationNo,
   registryLabels,
@@ -193,6 +194,8 @@ export const ContactList = () => {
     data: RegistryCompanyData,
     form: UseFormReturn<ContactFormSchema>
   ) => {
+    if (data.registration_no !== undefined)
+      form.setValue('registration_no', data.registration_no)
     if (data.name !== undefined) form.setValue('name', data.name ?? '')
     if (data.street !== undefined) form.setValue('street', data.street ?? '')
     if (data.street2 !== undefined) form.setValue('street2', data.street2 ?? '')
@@ -225,9 +228,7 @@ export const ContactList = () => {
     } catch (error) {
       if (!isStillOpen()) return
       console.error('Registry fetch error:', error)
-      toast.error(
-        `Nepodařilo se načíst údaje z ${registryLabels[registrySource]}`
-      )
+      toast.error(explainRegistryProblem(registrySource, error))
     } finally {
       if (isStillOpen()) setIsLoadingRegistry(false)
     }

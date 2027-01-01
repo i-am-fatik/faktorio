@@ -20,14 +20,14 @@ describe('classifyInvoiceDestination', () => {
     ).toBe('eu')
   })
 
-  it('classifies an EU customer by country when its VAT ID is missing', () => {
-    expect(
-      classifyInvoiceDestination({
-        client_country: 'Německo',
-        client_vat_no: null
-      })
-    ).toBe('eu')
-  })
+  it.each(['Německo', 'Slovenská republika'])(
+    'classifies an EU customer from %s by country when its VAT ID is missing',
+    (client_country) => {
+      expect(
+        classifyInvoiceDestination({ client_country, client_vat_no: null })
+      ).toBe('eu')
+    }
+  )
 
   it('does not mistake a domestic zero-VAT invoice for a non-EU invoice', () => {
     expect(

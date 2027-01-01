@@ -1,6 +1,5 @@
 import { AresBusinessInformationSchema, formatStreetAddress } from '@/lib/ares'
-import { getCurrentAddress, getCurrentName, RpoOrganization } from '@/lib/rpo'
-import { vanillaTrpcClient } from './trpcClient'
+import { fetchRpoCompany, RpoProblem } from '@/lib/rpo'
 
 export const companyRegistryOptions = [
   { value: 'ares', label: 'ARES (ČR)' },
@@ -32,6 +31,7 @@ export const isValidRegistrationNo = (
 }
 
 export type RegistryCompanyData = Partial<{
+  registration_no: string
   name: string
   street: string
   street2: string
@@ -80,12 +80,13 @@ export const fetchCompanyFromRegistry = async (
     }
   }
 
-  const rpoData = (await vanillaTrpcClient.contacts.getRpoOrganization.query(
-    normalizedRegistrationNo
-  )) as RpoOrganization
-  return {
-    name: getCurrentName(rpoData),
-    ...getCurrentAddress(rpoData),
-    vat_no: ''
-  }
+  return fetchRpoCompany(normalizedRegistrationNo)
 }
+
+export const explainRegistryProblem = (
+  registry: CompanyRegistry,
+  problem: unknown
+) =>
+  problem instanceof RpoProblem
+    ? problem.message
+    : `Nepodařilo se načíst údaje z ${registryLabels[registry]}`

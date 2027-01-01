@@ -12,6 +12,7 @@ import { toast } from 'sonner'
 import { ChangeEvent, useCallback, useEffect, useRef, useState } from 'react'
 import {
   CompanyRegistry,
+  explainRegistryProblem,
   fetchCompanyFromRegistry,
   isValidRegistrationNo,
   registryLabels,
@@ -621,6 +622,8 @@ export const UserInvoicingDetails = () => {
   )
 
   const handleCompanyDataFetched = (data: RegistryCompanyData) => {
+    if (data.registration_no !== undefined)
+      form.setValue('registration_no', data.registration_no)
     if (data.name !== undefined) form.setValue('name', data.name ?? '')
     if (data.street !== undefined) form.setValue('street', data.street ?? '')
     if (data.street2 !== undefined) form.setValue('street2', data.street2 ?? '')
@@ -652,9 +655,7 @@ export const UserInvoicingDetails = () => {
       )
     } catch (error) {
       console.error('Registry fetch error:', error)
-      toast.error(
-        `Nepodařilo se načíst údaje z ${registryLabels[registrySource]}`
-      )
+      toast.error(explainRegistryProblem(registrySource, error))
     } finally {
       setIsLoadingRegistry(false)
     }

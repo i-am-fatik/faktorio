@@ -1,110 +1,64 @@
-const RPO_BASE_URL = 'https://datahub.ekosystem.slovensko.digital/api/data/rpo'
+const RPO_SEARCH_URL = 'https://api.statistics.sk/rpo/v1/search'
 
-export interface RpoIdentifierEntry {
-  id: number
-  organization_id: number
-  ipo: number
-  effective_from: string
-  effective_to: string | null
-  created_at: string
-  updated_at: string
+type Dated = { validFrom: string; validTo?: string }
+
+type RpoAddress = Dated & {
+  street?: string
+  regNumber?: number
+  buildingNumber?: string
+  postalCodes?: string[]
+  municipality?: { value: string }
+  country?: { value: string }
 }
 
-export interface RpoNameEntry {
-  id: number
-  organization_id: number
-  name: string
-  effective_from: string
-  effective_to: string | null
-  created_at: string
-  updated_at: string
+type RpoOrganization = {
+  identifiers?: (Dated & { value: string })[]
+  fullNames?: (Dated & { value: string })[]
+  addresses?: RpoAddress[]
 }
 
-export interface RpoAddressEntry {
-  id: number
-  organization_id: number
-  formatted_address: string | null
-  street: string | null
-  reg_number: number | null
-  building_number: string | null
-  postal_code: string | null
-  municipality: string | null
-  country: string | null
-  effective_from: string
-  effective_to: string | null
-  created_at: string
-  updated_at: string
-}
+export class RpoProblem extends Error {}
 
-export interface RpoOrganization {
-  id: number
-  established_on: string | null
-  terminated_on: string | null
-  actualized_at: string | null
-  source_register: string | null
-  registration_office: string | null
-  registration_number: string | null
-  identifier_entries: RpoIdentifierEntry[]
-  name_entries: RpoNameEntry[]
-  address_entries: RpoAddressEntry[]
-}
+const findCurrent = <Entry extends Dated>(entries: Entry[] = []) =>
+  entries.find(({ validTo }) => !validTo)
 
-export async function getRpoOrganizationById(
-  id: string
-): Promise<RpoOrganization> {
-  const res = await fetch(`${RPO_BASE_URL}/organizations/${id}`)
-  if (!res.ok) {
-    throw new Error(`RPO request failed: ${res.status} ${res.statusText}`)
+const searchRpo = async (ico: string): Promise<RpoOrganization[]> => {
+  try {
+    const response = await fetch(`${RPO_SEARCH_URL}?identifier=${ico}`, {
+      signal: AbortSignal.timeout(10_000)
+    })
+    if (!response.ok) {
+      throw new Error(`RPO request failed: ${response.status}`)
+    }
+    return (await response.json()).results
+  } catch (error) {
+    console.error(error)
+    throw new RpoProblem('Registr RPO (SR) neodpovídá, zkuste to za chvíli.')
   }
-  return res.json() as Promise<RpoOrganization>
 }
 
-type TemporalEntry = { effective_from: string; effective_to: string | null }
+export const fetchRpoCompany = async (registrationNo: string) => {
+  const ico = registrationNo.padStart(8, '0')
+  const organization = (await searchRpo(ico)).find(
+    ({ identifiers }) => findCurrent(identifiers)?.value === ico
+  )
+  const name = findCurrent(organization?.fullNames)?.value
+  const address = findCurrent(organization?.addresses)
+  if (!name || !address) {
+    throw new RpoProblem('Registr RPO (SR) pod tímto IČO žádnou firmu nevede.')
+  }
 
-const getLatestEffective = <T extends TemporalEntry>(
-  entries: T[]
-): T | undefined => {
-  if (!entries?.length) return undefined
-
-  const currentEntries = entries.filter((entry) => entry.effective_to === null)
-  const candidates = currentEntries.length ? currentEntries : entries
-
-  return [...candidates].sort(
-    (a, b) => new Date(b.effective_from).getTime() - new Date(a.effective_from).getTime()
-  )[0]
-}
-
-export function getCurrentName(org: RpoOrganization): string | undefined {
-  return getLatestEffective(org.name_entries)?.name
-}
-
-export function getCurrentIco(org: RpoOrganization): string | undefined {
-  const entry = getLatestEffective(org.identifier_entries)
-  return entry ? String(entry.ipo) : undefined
-}
-
-export function getCurrentAddress(
-  org: RpoOrganization
-): Partial<{
-  street: string
-  street2: string
-  city: string
-  zip: string
-  country: string
-}> {
-  const address = getLatestEffective(org.address_entries)
-  if (!address) return {}
-
-  const regNumber =
-    address.building_number ?? (address.reg_number ? String(address.reg_number) : '')
-  const street = [address.street, regNumber].filter(Boolean).join(' ').trim()
-  const formatted = address.formatted_address ?? ''
-
+  const city = address.municipality?.value ?? ''
+  const houseNumber = [address.regNumber, address.buildingNumber]
+    .filter(Boolean)
+    .join('/')
   return {
-    street: street || formatted,
-    street2: street && formatted && formatted !== street ? formatted : '',
-    city: address.municipality ?? '',
-    zip: address.postal_code ?? '',
-    country: address.country ?? 'Slovensko'
+    registration_no: ico,
+    name,
+    street: `${address.street || city} ${houseNumber}`.trim(),
+    street2: '',
+    city,
+    zip: address.postalCodes?.[0] ?? '',
+    country: address.country?.value ?? 'Slovenská republika'
   }
 }

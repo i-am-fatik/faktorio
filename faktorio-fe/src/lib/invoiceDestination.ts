@@ -113,7 +113,8 @@ const EU_COUNTRY_ALIASES = new Set(
     'Slovinsko',
     'SK',
     'Slovakia',
-    'Slovensko'
+    'Slovensko',
+    'Slovenská republika'
   ].map(normalizeCountry)
 )
 
